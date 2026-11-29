@@ -1445,6 +1445,7 @@ add_library(
   src/library/analysis/dlganalysis.ui
   src/library/autodj/autodjfeature.cpp
   src/library/autodj/autodjprocessor.cpp
+  src/library/autodj/autodjtransition.cpp
   src/library/autodj/dlgautodj.cpp
   src/library/autodj/dlgautodj.ui
   src/library/autodj/track/deckattributes.cpp
@@ -2924,6 +2925,7 @@ if(BUILD_TESTING)
     src/test/analyzersilence_test.cpp
     src/test/audiotaperpot_test.cpp
     src/test/autodjprocessor_test.cpp
+    src/test/autodjtransition_test.cpp
     src/test/autodjtransitiondao_test.cpp
     src/test/basetrackcache_test.cpp
     src/test/beatgridtest.cpp
