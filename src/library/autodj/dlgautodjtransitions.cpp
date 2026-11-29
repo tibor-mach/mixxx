@@ -18,9 +18,10 @@ void setTime(QDoubleSpinBox* pSpinBox, double second, double maximum) {
 
 } // namespace
 
-DlgAutoDJTransitions::DlgAutoDJTransitions(
-        AutoDJProcessor* pAutoDJProcessor, TrackCollection* pTrackCollection)
-        : QDialog(nullptr),
+DlgAutoDJTransitions::DlgAutoDJTransitions(QWidget* pParent,
+        AutoDJProcessor* pAutoDJProcessor,
+        TrackCollection* pTrackCollection)
+        : QDialog(pParent),
           m_pAutoDJProcessor(pAutoDJProcessor),
           m_pModel(make_parented<AutoDJTransitionEditorModel>(
                   this, pAutoDJProcessor, pTrackCollection)),

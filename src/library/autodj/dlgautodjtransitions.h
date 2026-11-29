@@ -14,7 +14,9 @@ class TrackCollection;
 class DlgAutoDJTransitions : public QDialog, public Ui::DlgAutoDJTransitions {
     Q_OBJECT
   public:
-    DlgAutoDJTransitions(AutoDJProcessor* pAutoDJProcessor, TrackCollection* pTrackCollection);
+    DlgAutoDJTransitions(QWidget* pParent,
+            AutoDJProcessor* pAutoDJProcessor,
+            TrackCollection* pTrackCollection);
     ~DlgAutoDJTransitions() override = default;
 
   private slots:

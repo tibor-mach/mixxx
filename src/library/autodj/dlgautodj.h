@@ -1,8 +1,8 @@
 #pragma once
 
+#include <QPointer>
 #include <QString>
 #include <QWidget>
-#include <memory>
 
 #include "library/autodj/autodjprocessor.h"
 #include "library/autodj/ui_dlgautodj.h"
@@ -80,7 +80,7 @@ class DlgAutoDJ : public QWidget, public Ui::DlgAutoDJ, public LibraryView {
     const bool m_bShowButtonText;
 
     PlaylistTableModel* m_pAutoDJTableModel;
-    std::unique_ptr<DlgAutoDJTransitions> m_pTransitionsDialog;
+    QPointer<DlgAutoDJTransitions> m_pTransitionsDialog;
 
     QString m_enableBtnTooltip;
     QString m_disableBtnTooltip;

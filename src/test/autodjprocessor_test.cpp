@@ -2789,7 +2789,7 @@ TEST_F(DlgAutoDJTransitionsTest, KeepSelectedPairDuringFade) {
     pProcessor->getTableModel()->appendTrack(pFirstTrack->getId());
     pProcessor->getTableModel()->appendTrack(pSecondTrack->getId());
 
-    DlgAutoDJTransitions dialog(pProcessor.data(), internalCollection());
+    DlgAutoDJTransitions dialog(nullptr, pProcessor.data(), internalCollection());
     QAbstractItemModel* pModel = dialog.listViewTransitions->model();
     ASSERT_EQ(3, pModel->rowCount());
     dialog.listViewTransitions->setCurrentIndex(pModel->index(1, 0));
@@ -2831,7 +2831,7 @@ TEST_F(DlgAutoDJTransitionsTest, EnterStoresTypedTime) {
     pAutoDJTableModel->appendTrack(pFirstTrack->getId());
     pAutoDJTableModel->appendTrack(pSecondTrack->getId());
 
-    DlgAutoDJTransitions dialog(pProcessor.data(), internalCollection());
+    DlgAutoDJTransitions dialog(nullptr, pProcessor.data(), internalCollection());
     dialog.show();
     QLineEdit* pLineEdit = dialog.spinBoxStart->findChild<QLineEdit*>();
     ASSERT_TRUE(pLineEdit);

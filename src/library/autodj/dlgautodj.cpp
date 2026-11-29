@@ -249,6 +249,8 @@ DlgAutoDJ::~DlgAutoDJ() {
     // Delete m_pTrackTableView before the table model. This is because the
     // table view saves the header state using the model.
     delete m_pTrackTableView;
+    // It belongs to the main window, but must not outlive this view.
+    delete m_pTransitionsDialog;
 }
 
 void DlgAutoDJ::setupActionButton(QPushButton* pButton,
@@ -289,11 +291,11 @@ void DlgAutoDJ::fadeNowButton(bool) {
 
 void DlgAutoDJ::slotShowTransitions() {
     if (!m_pTransitionsDialog) {
-        m_pTransitionsDialog = std::make_unique<DlgAutoDJTransitions>(
-                m_pAutoDJProcessor, m_pTrackCollection);
-        connect(m_pTransitionsDialog.get(), &QDialog::finished, this, [this]() {
-            m_pTransitionsDialog.release()->deleteLater();
-        });
+        // A dialog of the main window doesn't keep Mixxx running when the
+        // main window is closed. The main window has no skin style sheet.
+        m_pTransitionsDialog = new DlgAutoDJTransitions(
+                window(), m_pAutoDJProcessor, m_pTrackCollection);
+        m_pTransitionsDialog->setAttribute(Qt::WA_DeleteOnClose);
     }
     m_pTransitionsDialog->show();
     m_pTransitionsDialog->raise();
