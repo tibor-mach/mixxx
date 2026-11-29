@@ -3,12 +3,14 @@
 #include <QObject>
 #include <QString>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "audio/frame.h"
 #include "control/controlproxy.h"
 #include "control/controlpushbutton.h"
 #include "control/pollingcontrolproxy.h"
+#include "library/autodj/autodjtransition.h"
 #include "library/autodj/track/deckattributes.h"
 #include "library/autodj/track/trackattributes.h"
 #include "library/autodj/track/trackordeckattributes.h"
@@ -184,6 +186,11 @@ class AutoDJProcessor : public QObject {
             double fromDeckSecond,
             double fadeEndSecond,
             double toDeckStartSecond);
+    std::optional<AutoDJTransition> getApplicableCustomTransition(
+            TrackOrDeckAttributes* pFromDeck,
+            TrackOrDeckAttributes* pToDeck,
+            double fromDeckSecond);
+    bool queueHasCustomTransition() const;
     DeckAttributes* getLeftDeck();
     DeckAttributes* getRightDeck();
     DeckAttributes* getOtherDeck(const DeckAttributes* pThisDeck);
@@ -214,6 +221,7 @@ class AutoDJProcessor : public QObject {
     bool m_crossfaderStartCenter;
 
     PlayerManagerInterface* m_pPlayerManager;
+    TrackCollectionManager* m_pTrackCollectionManager;
     std::vector<std::unique_ptr<DeckAttributes>> m_decks;
 
     ControlProxy m_coCrossfader;

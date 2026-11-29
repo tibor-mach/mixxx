@@ -40,7 +40,11 @@ ControlWidgetConnection::ControlWidgetConnection(
           m_pWidget(pBaseWidget),
           m_pControl(make_parented<ControlProxy>(key, this, ControlFlag::NoAssertIfMissing)),
           m_pValueTransformer(std::move(pTransformer)) {
-    m_pControl->connectValueChanged(this, &ControlWidgetConnection::slotControlValueChanged);
+    // A change from another thread is delivered queued and may arrive after the
+    // control has been set again on this thread, so always pass the current value.
+    m_pControl->connectValueChanged(this, [this] {
+        slotControlValueChanged(m_pControl->get());
+    });
 }
 
 ControlWidgetConnection::~ControlWidgetConnection() = default;

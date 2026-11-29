@@ -26,6 +26,7 @@ namespace {
 const int kDefaultTransitionTime = 10;
 const mixxx::audio::ChannelCount kChannelCount = mixxx::kEngineChannelOutputCount;
 const QString kTrackLocationTest = QStringLiteral("id3-test-data/cover-test-øé~ł€˚-png.mp3");
+const QString kOtherTrackLocationTest = QStringLiteral("id3-test-data/cover-test-øé~ł€˚-jpg.mp3");
 const QString kAppGroup = QStringLiteral("[App]");
 } // namespace
 
@@ -243,6 +244,58 @@ class AutoDJProcessorTest : public LibraryTest {
         TrackPointer pTrack =
                 getOrAddTrackByLocation(getTestDir().filePath(trackLocation));
         return pTrack ? pTrack->getId() : TrackId();
+    }
+
+    TrackPointer addTrackToCollectionWithDuration(
+            const QString& trackLocation, double durationSeconds) {
+        TrackPointer pTrack =
+                getOrAddTrackByLocation(getTestDir().filePath(trackLocation));
+        EXPECT_TRUE(pTrack);
+        if (pTrack) {
+            pTrack->setDuration(durationSeconds);
+        }
+        return pTrack;
+    }
+
+    void saveCustomTransition(const TrackPointer& pFromTrack,
+            const TrackPointer& pToTrack,
+            double fadeBeginSecond,
+            double fadeEndSecond,
+            double startSecond) {
+        const double fromSampleRate = pFromTrack->getSampleRate();
+        const double toSampleRate = pToTrack->getSampleRate();
+        EXPECT_TRUE(internalCollection()->getAutoDJTransitionDAO().saveTransition(
+                AutoDJTransition{pFromTrack->getId(),
+                        pToTrack->getId(),
+                        mixxx::audio::FramePos(fadeBeginSecond * fromSampleRate),
+                        mixxx::audio::FramePos(fadeEndSecond * fromSampleRate),
+                        mixxx::audio::FramePos(startSecond * toSampleRate)}));
+    }
+
+    // Plays pFromTrack on deck 1, enables Auto DJ with pToTrack in the queue
+    // and loads it on deck 2, which calculates the transition.
+    void enableAutoDJAndLoadNextTrack(
+            const TrackPointer& pFromTrack, const TrackPointer& pToTrack) {
+        mixer.crossfader.set(-1.0);
+        deck1.slotLoadTrack(pFromTrack,
+#ifdef __STEM__
+                mixxx::StemChannelSelection(),
+#endif
+                true);
+        deck1.fakeTrackLoadedEvent(pFromTrack);
+        pProcessor->getTableModel()->appendTrack(pToTrack->getId());
+
+        EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_IDLE));
+        EXPECT_CALL(*pProcessor, emitLoadTrackToPlayer(_, QString("[Channel2]"), false));
+        EXPECT_EQ(AutoDJProcessor::ADJ_OK, pProcessor->toggleAutoDJ(true));
+
+        deck2.slotLoadTrack(pToTrack,
+#ifdef __STEM__
+                mixxx::StemChannelSelection(),
+#endif
+                false);
+        deck2.fakeTrackLoadedEvent(pToTrack);
+        EXPECT_EQ(AutoDJProcessor::ADJ_IDLE, pProcessor->getState());
     }
 
     FakeMixer mixer;
@@ -2055,4 +2108,171 @@ TEST_F(AutoDJProcessorTest, FadeToDeck2_ZeroTransition_DelayedPlaypositionAfterS
     EXPECT_DOUBLE_EQ(1.0, mixer.crossfader.get());
     EXPECT_DOUBLE_EQ(0.0, deck1.play.get());
     EXPECT_DOUBLE_EQ(1.0, deck2.play.get());
+}
+
+TEST_F(AutoDJProcessorTest, CustomTransition_Applied) {
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedFullTrack);
+    TrackPointer pFromTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pToTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFromTrack && pToTrack);
+    // Fade from 60 s to 80 s, instead of the automatic 90 s to 100 s.
+    saveCustomTransition(pFromTrack, pToTrack, 60, 80, 30);
+
+    enableAutoDJAndLoadNextTrack(pFromTrack, pToTrack);
+    // The incoming track is cued at the custom start position.
+    EXPECT_DOUBLE_EQ(0.3, deck2.playposition.get());
+
+    deck1.playposition.set(0.55);
+    EXPECT_EQ(AutoDJProcessor::ADJ_IDLE, pProcessor->getState());
+
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_LEFT_FADING));
+    deck1.playposition.set(0.6);
+    EXPECT_EQ(AutoDJProcessor::ADJ_LEFT_FADING, pProcessor->getState());
+    EXPECT_DOUBLE_EQ(1.0, deck2.play.get());
+
+    // Halfway through the fade.
+    deck1.playposition.set(0.7);
+    EXPECT_NEAR(0.0, mixer.crossfader.get(), 1e-9);
+    deck1.playposition.set(0.8);
+    EXPECT_DOUBLE_EQ(1.0, mixer.crossfader.get());
+}
+
+TEST_F(AutoDJProcessorTest, CustomTransition_CueingSeekKeepsFade) {
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedFullTrack);
+    TrackPointer pFromTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pToTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFromTrack && pToTrack);
+    saveCustomTransition(pFromTrack, pToTrack, 60, 80, 30);
+
+    enableAutoDJAndLoadNextTrack(pFromTrack, pToTrack);
+    EXPECT_DOUBLE_EQ(0.3, deck2.playposition.get());
+
+    // The user cues the incoming track elsewhere. Its position is kept, like
+    // with automatic transitions, and the custom fade still applies.
+    deck2.playposition.set(0.1);
+
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_LEFT_FADING));
+    deck1.playposition.set(0.6);
+    EXPECT_EQ(AutoDJProcessor::ADJ_LEFT_FADING, pProcessor->getState());
+    EXPECT_DOUBLE_EQ(0.1, deck2.playposition.get());
+}
+
+TEST_F(AutoDJProcessorTest, CustomTransition_OutOfRange) {
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedFullTrack);
+    TrackPointer pFromTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pToTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFromTrack && pToTrack);
+    // The fade would end after the end of the outgoing track.
+    saveCustomTransition(pFromTrack, pToTrack, 60, 120, 30);
+
+    enableAutoDJAndLoadNextTrack(pFromTrack, pToTrack);
+    // The automatic transition is used instead.
+    EXPECT_DOUBLE_EQ(0.0, deck2.playposition.get());
+
+    deck1.playposition.set(0.8);
+    EXPECT_EQ(AutoDJProcessor::ADJ_IDLE, pProcessor->getState());
+
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_LEFT_FADING));
+    deck1.playposition.set(0.9);
+    EXPECT_EQ(AutoDJProcessor::ADJ_LEFT_FADING, pProcessor->getState());
+}
+
+TEST_F(AutoDJProcessorTest, CustomTransition_BehindPlayPosition) {
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedFullTrack);
+    TrackPointer pFromTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pToTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFromTrack && pToTrack);
+    saveCustomTransition(pFromTrack, pToTrack, 60, 80, 30);
+
+    // The outgoing track has already passed the custom fade begin.
+    deck1.playposition.set(0.7);
+    enableAutoDJAndLoadNextTrack(pFromTrack, pToTrack);
+    // The automatic transition is used instead.
+    EXPECT_DOUBLE_EQ(0.0, deck2.playposition.get());
+
+    deck1.playposition.set(0.8);
+    EXPECT_EQ(AutoDJProcessor::ADJ_IDLE, pProcessor->getState());
+
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_LEFT_FADING));
+    deck1.playposition.set(0.9);
+    EXPECT_EQ(AutoDJProcessor::ADJ_LEFT_FADING, pProcessor->getState());
+}
+
+TEST_F(AutoDJProcessorTest, CustomTransition_ReversedPairNotApplied) {
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedFullTrack);
+    TrackPointer pFromTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pToTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFromTrack && pToTrack);
+    saveCustomTransition(pToTrack, pFromTrack, 60, 80, 30);
+
+    enableAutoDJAndLoadNextTrack(pFromTrack, pToTrack);
+    EXPECT_DOUBLE_EQ(0.0, deck2.playposition.get());
+
+    deck1.playposition.set(0.8);
+    EXPECT_EQ(AutoDJProcessor::ADJ_IDLE, pProcessor->getState());
+}
+
+TEST_F(AutoDJProcessorTest, CustomTransition_QueueDuration) {
+    TrackPointer pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pSecondTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFirstTrack && pSecondTrack);
+    // The fade cuts 40 s off the first track, the start 30 s off the second.
+    saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
+
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedFullTrack);
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(pFirstTrack->getId());
+    pAutoDJTableModel->appendTrack(pSecondTrack->getId());
+    EXPECT_DOUBLE_EQ(130.0, pProcessor->getQueueDuration().toDoubleSeconds());
+
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FullIntroOutro);
+    EXPECT_DOUBLE_EQ(130.0, pProcessor->getQueueDuration().toDoubleSeconds());
+}
+
+TEST_F(AutoDJProcessorTest, CustomTransition_StartTooLateForFade) {
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedFullTrack);
+    TrackPointer pFromTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pToTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFromTrack && pToTrack);
+    // The incoming track would end 10 s into the 20 s fade.
+    saveCustomTransition(pFromTrack, pToTrack, 60, 80, 90);
+
+    enableAutoDJAndLoadNextTrack(pFromTrack, pToTrack);
+    // The automatic transition is used instead.
+    EXPECT_DOUBLE_EQ(0.0, deck2.playposition.get());
+
+    deck1.playposition.set(0.8);
+    EXPECT_EQ(AutoDJProcessor::ADJ_IDLE, pProcessor->getState());
+}
+
+TEST_F(AutoDJProcessorTest, CustomTransition_CueingSeekTooLateForFade) {
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedFullTrack);
+    TrackPointer pFromTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pToTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFromTrack && pToTrack);
+    saveCustomTransition(pFromTrack, pToTrack, 60, 80, 30);
+
+    enableAutoDJAndLoadNextTrack(pFromTrack, pToTrack);
+    // Keep a track in the queue for the deck that becomes free.
+    pProcessor->getTableModel()->appendTrack(pFromTrack->getId());
+    // The user cues the incoming track too close to its end for the fade.
+    deck2.playposition.set(0.95);
+
+    // It is re-cued to the custom start when the fade begins.
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_LEFT_FADING));
+    deck1.playposition.set(0.6);
+    EXPECT_EQ(AutoDJProcessor::ADJ_LEFT_FADING, pProcessor->getState());
+    EXPECT_DOUBLE_EQ(0.3, deck2.playposition.get());
+
+    // The fade completes and Auto DJ continues.
+    deck1.playposition.set(0.8);
+    EXPECT_DOUBLE_EQ(1.0, mixer.crossfader.get());
+    // The next callback stops the outgoing track.
+    deck1.playposition.set(0.81);
+    EXPECT_DOUBLE_EQ(0.0, deck1.play.get());
+
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_IDLE));
+    EXPECT_CALL(*pProcessor, emitLoadTrackToPlayer(_, QString("[Channel1]"), false));
+    deck2.playposition.set(0.5);
+    EXPECT_EQ(AutoDJProcessor::ADJ_IDLE, pProcessor->getState());
 }

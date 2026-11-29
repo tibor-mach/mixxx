@@ -69,6 +69,7 @@ AutoDJProcessor::AutoDJProcessor(
           m_transitionProgress(0.0),
           m_transitionTime(kTransitionPreferenceDefault),
           m_pPlayerManager(pPlayerManager),
+          m_pTrackCollectionManager(pTrackCollectionManager),
           m_coCrossfader(QStringLiteral("[Master]"), QStringLiteral("crossfader")),
           m_coCrossfaderReverse(QStringLiteral("[Mixer Profile]"), QStringLiteral("xFaderReverse")),
           m_shufflePlaylist(ConfigKey(kControlGroup, QStringLiteral("shuffle_playlist"))),
@@ -209,9 +210,10 @@ void AutoDJProcessor::updateQueueDuration() {
 mixxx::Duration AutoDJProcessor::calculateQueueDuration() {
     if (m_transitionMode == TransitionMode::FullIntroOutro ||
             m_transitionMode == TransitionMode::FadeAtOutroStart ||
-            m_transitionMode == TransitionMode::FixedSkipSilence) {
+            m_transitionMode == TransitionMode::FixedSkipSilence ||
+            queueHasCustomTransition()) {
         // The transition time between two tracks depends on both
-        // tracks for some transition modes
+        // tracks for some transition modes and for custom transitions
         TrackPointer previousTrack;
 
         double durationTotal = 0.0;
@@ -1671,6 +1673,26 @@ void AutoDJProcessor::calculateTransitionImpl(
         }
     }
 
+    // A custom transition replaces the fade and the start position, while
+    // the estimates for the next transition from the to deck are kept.
+    const std::optional<AutoDJTransition> customTransition =
+            getApplicableCustomTransition(pFromDeck, pToDeck, fromDeckPosition);
+    if (customTransition) {
+        pFromDeck->fadeBeginPos = framePositionToSeconds(
+                customTransition->fadeBeginPosition, pFromDeck);
+        pFromDeck->fadeEndPos = framePositionToSeconds(
+                customTransition->fadeEndPosition, pFromDeck);
+        if (seekToStartPoint || toDeckPositionSeconds >= pToDeck->fadeBeginPos ||
+                !AutoDJTransition::toTrackCoversFade(toDeckPositionSeconds,
+                        pFromDeck->fadeEndPos - pFromDeck->fadeBeginPos,
+                        toDeckDuration)) {
+            pToDeck->startPos = framePositionToSeconds(
+                    customTransition->startPosition, pToDeck);
+        } else {
+            pToDeck->startPos = toDeckPositionSeconds;
+        }
+    }
+
     // adjustDurationSeconds is the time that the transition takes up from
     // (or adds to) the combined total duration of fromDeck+toDeck.
     //
@@ -1756,6 +1778,65 @@ void AutoDJProcessor::useFixedFadeTime(
         pFromDeck->fadeEndPos = fadeEndSecond;
         pToDeck->startPos = toDeckStartSecond + m_transitionTime;
     }
+}
+
+std::optional<AutoDJTransition> AutoDJProcessor::getApplicableCustomTransition(
+        TrackOrDeckAttributes* pFromDeck,
+        TrackOrDeckAttributes* pToDeck,
+        double fromDeckSecond) {
+    const TrackId fromTrackId = pFromDeck->getLoadedTrack()->getId();
+    const TrackId toTrackId = pToDeck->getLoadedTrack()->getId();
+    if (!fromTrackId.isValid() || !toTrackId.isValid()) {
+        return std::nullopt;
+    }
+    const std::optional<AutoDJTransition> transition =
+            m_pTrackCollectionManager->internalCollection()
+                    ->getAutoDJTransitionDAO()
+                    .getTransition(fromTrackId, toTrackId);
+    if (!transition) {
+        return std::nullopt;
+    }
+    const double fadeBeginSecond =
+            framePositionToSeconds(transition->fadeBeginPosition, pFromDeck);
+    if (!transition->isValid(pFromDeck->trackEndPosition(), pToDeck->trackEndPosition()) ||
+            !AutoDJTransition::toTrackCoversFade(
+                    framePositionToSeconds(transition->startPosition, pToDeck),
+                    framePositionToSeconds(transition->fadeEndPosition, pFromDeck) -
+                            fadeBeginSecond,
+                    getEndSecond(pToDeck))) {
+        if (kLogger.debugEnabled()) {
+            kLogger.debug() << "Ignoring custom transition that does not fit the tracks"
+                            << *transition;
+        }
+        return std::nullopt;
+    }
+    if (fromDeckSecond > fadeBeginSecond) {
+        if (kLogger.debugEnabled()) {
+            kLogger.debug() << "Ignoring custom transition behind the play position"
+                            << fromDeckSecond << *transition;
+        }
+        return std::nullopt;
+    }
+    if (kLogger.debugEnabled()) {
+        kLogger.debug() << "Applying custom transition" << *transition;
+    }
+    return transition;
+}
+
+bool AutoDJProcessor::queueHasCustomTransition() const {
+    const AutoDJTransitionDAO& transitionDao =
+            m_pTrackCollectionManager->internalCollection()->getAutoDJTransitionDAO();
+    TrackId fromTrackId;
+    const int numOfTracks = m_pAutoDJTableModel->rowCount();
+    for (int i = 0; i < numOfTracks; i++) {
+        const TrackId toTrackId = m_pAutoDJTableModel->getTrackId(m_pAutoDJTableModel->index(i, 0));
+        if (fromTrackId.isValid() && toTrackId.isValid() &&
+                transitionDao.getTransition(fromTrackId, toTrackId)) {
+            return true;
+        }
+        fromTrackId = toTrackId;
+    }
+    return false;
 }
 
 void AutoDJProcessor::playerTrackLoaded(DeckAttributes* pDeck, TrackPointer pTrack) {
