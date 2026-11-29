@@ -70,6 +70,8 @@ DlgAutoDJTransitions::DlgAutoDJTransitions(
             this,
             &DlgAutoDJTransitions::slotResetToAutomatic);
     connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    // Enter commits a time field, it must not press a button.
+    buttonBox->button(QDialogButtonBox::Close)->setAutoDefault(false);
 
     listViewTransitions->setCurrentIndex(m_pModel->index(0));
     slotUpdateForm();

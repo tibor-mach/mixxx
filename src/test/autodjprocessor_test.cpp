@@ -3,15 +3,18 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
+#include <QLineEdit>
 #include <QScopedPointer>
 #include <QSignalSpy>
 #include <QString>
+#include <QTest>
 
 #include "control/controllinpotmeter.h"
 #include "control/controlpotmeter.h"
 #include "control/controlpushbutton.h"
 #include "engine/engine.h"
 #include "library/autodj/autodjtransitioneditormodel.h"
+#include "library/autodj/dlgautodjtransitions.h"
 #include "library/dao/trackschema.h"
 #include "library/playlisttablemodel.h"
 #include "mixer/basetrackplayer.h"
@@ -2771,4 +2774,78 @@ TEST_F(AutoDJTransitionEditorModelTest, TransitionModeChange) {
     pProcessor->setTransitionTime(20);
     EXPECT_FALSE(dataChangedSpy.isEmpty());
     expectTransitionAt(0, 80, 100, 0);
+}
+
+// The dialog binds to the editor model, so its tests share that fixture.
+class DlgAutoDJTransitionsTest : public AutoDJTransitionEditorModelTest {};
+
+TEST_F(DlgAutoDJTransitionsTest, KeepSelectedPairDuringFade) {
+    TrackPointer pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pSecondTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFirstTrack && pSecondTrack);
+    saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
+    saveCustomTransition(pSecondTrack, pFirstTrack, 70, 90, 20);
+    enableAutoDJAndLoadNextTrack(pFirstTrack, pSecondTrack);
+    pProcessor->getTableModel()->appendTrack(pFirstTrack->getId());
+    pProcessor->getTableModel()->appendTrack(pSecondTrack->getId());
+
+    DlgAutoDJTransitions dialog(pProcessor.data(), internalCollection());
+    QAbstractItemModel* pModel = dialog.listViewTransitions->model();
+    ASSERT_EQ(3, pModel->rowCount());
+    dialog.listViewTransitions->setCurrentIndex(pModel->index(1, 0));
+    EXPECT_DOUBLE_EQ(20, dialog.spinBoxStart->value());
+
+    // The pair is not listed between the fade and loading the next track.
+    // Meanwhile Qt moves the current index to the last row.
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_LEFT_FADING));
+    deck1.playposition.set(0.6);
+    deck1.playposition.set(0.8);
+    deck1.playposition.set(0.81);
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_IDLE));
+    EXPECT_CALL(*pProcessor, emitLoadTrackToPlayer(_, QString("[Channel1]"), false));
+    deck2.playposition.set(0.5);
+    ASSERT_EQ(1, pModel->rowCount());
+    EXPECT_FALSE(dialog.spinBoxStart->isEnabled());
+
+    deck1.slotLoadTrack(pFirstTrack,
+#ifdef __STEM__
+            mixxx::StemChannelSelection(),
+#endif
+            false);
+    deck1.fakeTrackLoadedEvent(pFirstTrack);
+    ASSERT_EQ(2, pModel->rowCount());
+    EXPECT_EQ(0, dialog.listViewTransitions->currentIndex().row());
+    EXPECT_TRUE(dialog.spinBoxStart->isEnabled());
+    EXPECT_DOUBLE_EQ(20, dialog.spinBoxStart->value());
+
+    dialog.spinBoxStart->setValue(25);
+    expectTransitionAt(0, 70, 90, 25);
+}
+
+TEST_F(DlgAutoDJTransitionsTest, EnterStoresTypedTime) {
+    TrackPointer pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pSecondTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFirstTrack && pSecondTrack);
+    saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(pFirstTrack->getId());
+    pAutoDJTableModel->appendTrack(pSecondTrack->getId());
+
+    DlgAutoDJTransitions dialog(pProcessor.data(), internalCollection());
+    dialog.show();
+    QLineEdit* pLineEdit = dialog.spinBoxStart->findChild<QLineEdit*>();
+    ASSERT_TRUE(pLineEdit);
+
+    // Enter must not press a button of the dialog, e.g. Reset to Automatic.
+    pLineEdit->selectAll();
+    QTest::keyClicks(pLineEdit, QStringLiteral("0:45"));
+    QTest::keyClick(pLineEdit, Qt::Key_Return);
+    expectTransitionAt(0, 60, 80, 45);
+    EXPECT_TRUE(dataAt(0, AutoDJTransitionEditorModel::IsCustomRole).toBool());
+
+    pLineEdit->selectAll();
+    QTest::keyClicks(pLineEdit, QStringLiteral("50"));
+    QTest::keyClick(pLineEdit, Qt::Key_Enter);
+    expectTransitionAt(0, 60, 80, 50);
+    EXPECT_TRUE(dialog.isVisible());
 }
