@@ -9,6 +9,9 @@
 /// the given positions in the from track, while the to track starts playing
 /// at its start position when the fade begins.
 struct AutoDJTransition {
+    /// Auto DJ ends the fade only while the to track is still playing.
+    static constexpr double kMinimumPlaySecondsAfterFade = 0.2;
+
     TrackId fromTrackId;
     TrackId toTrackId;
     mixxx::audio::FramePos fadeBeginPosition;

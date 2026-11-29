@@ -1,10 +1,5 @@
 #include "library/autodj/autodjtransition.h"
 
-namespace {
-// Auto DJ ends the fade only while the to track is still playing.
-constexpr double kMinimumPlaySecondsAfterFade = 0.2;
-} // namespace
-
 bool AutoDJTransition::isValid(mixxx::audio::FramePos fromTrackEndPosition,
         mixxx::audio::FramePos toTrackEndPosition) const {
     if (!fadeBeginPosition.isValid() || !fadeEndPosition.isValid() ||
