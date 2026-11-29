@@ -110,6 +110,10 @@ AutoDJProcessor::AutoDJProcessor(
             &TrackCollection::multipleTracksChanged,
             this,
             &AutoDJProcessor::multipleTracksChanged);
+    connect(pTrackCollectionManager->internalCollection(),
+            &TrackCollection::autoDJTransitionChanged,
+            this,
+            &AutoDJProcessor::autoDJTransitionChanged);
 
     connect(pPlayerManager,
             &PlayerManagerInterface::numberOfDecksChanged,
@@ -173,6 +177,20 @@ void AutoDJProcessor::multipleTracksChanged() {
     updateQueueDuration();
 }
 
+void AutoDJProcessor::autoDJTransitionChanged(TrackId fromTrackId, TrackId toTrackId) {
+    // A change of a running transition applies the next time.
+    if (m_eState == ADJ_IDLE) {
+        const auto [pFromDeck, pToDeck] = getCurrentTransitionDecks();
+        if (pFromDeck &&
+                pFromDeck->getLoadedTrack()->getId() == fromTrackId &&
+                pToDeck->getLoadedTrack()->getId() == toTrackId) {
+            // Re-cue the to deck, unless the user is playing it already.
+            calculateTransition(pFromDeck, pToDeck, !pToDeck->isPlaying());
+        }
+    }
+    updateQueueDuration();
+}
+
 int AutoDJProcessor::getQueueTrackCount() const {
     return m_pAutoDJTableModel->rowCount();
 }
@@ -227,7 +245,10 @@ mixxx::Duration AutoDJProcessor::calculateQueueDuration() {
             } else if (previousTrack) {
                 TrackAttributes fromTrack(previousTrack);
                 TrackAttributes toTrack(track);
-                calculateTransitionImpl(&fromTrack, &toTrack, true);
+                calculateTransitionImpl(&fromTrack,
+                        &toTrack,
+                        true,
+                        /*applyCustomTransition*/ true);
                 durationTotal += track->getDuration() + fromTrack.adjustDurationSeconds;
             } else {
                 // TODO: Take the transition between an already playing deck
@@ -1404,7 +1425,10 @@ void AutoDJProcessor::calculateTransition(DeckAttributes* pFromDeck,
         return;
     }
 
-    calculateTransitionImpl(pFromDeck, pToDeck, seekToStartPoint);
+    calculateTransitionImpl(pFromDeck,
+            pToDeck,
+            seekToStartPoint,
+            /*applyCustomTransition*/ true);
 
     if (kLogger.debugEnabled()) {
         kLogger.debug() << "calculateTransition" << pFromDeck->group
@@ -1421,6 +1445,8 @@ void AutoDJProcessor::calculateTransition(DeckAttributes* pFromDeck,
         return;
     }
 
+    emit transitionCalculated();
+
     if (seekToStartPoint && pToDeck->startPos != kKeepPosition) {
         // Note: This seek will trigger the playerPositionChanged slot
         // which may call calculateTransition() again, but without seekToPosition = true.
@@ -1431,7 +1457,8 @@ void AutoDJProcessor::calculateTransition(DeckAttributes* pFromDeck,
 void AutoDJProcessor::calculateTransitionImpl(
         TrackOrDeckAttributes* pFromDeck,
         TrackOrDeckAttributes* pToDeck,
-        bool seekToStartPoint) {
+        bool seekToStartPoint,
+        bool applyCustomTransition) {
     // ===================================
     // Check for tracks that are too short
     // ===================================
@@ -1675,8 +1702,9 @@ void AutoDJProcessor::calculateTransitionImpl(
 
     // A custom transition replaces the fade and the start position, while
     // the estimates for the next transition from the to deck are kept.
-    const std::optional<AutoDJTransition> customTransition =
-            getApplicableCustomTransition(pFromDeck, pToDeck, fromDeckPosition);
+    const std::optional<AutoDJTransition> customTransition = applyCustomTransition
+            ? getApplicableCustomTransition(pFromDeck, pToDeck, fromDeckPosition)
+            : std::nullopt;
     if (customTransition) {
         pFromDeck->fadeBeginPos = framePositionToSeconds(
                 customTransition->fadeBeginPosition, pFromDeck);
@@ -2099,6 +2127,57 @@ DeckAttributes* AutoDJProcessor::getFromDeck() {
         }
     }
     return nullptr;
+}
+
+std::pair<DeckAttributes*, DeckAttributes*> AutoDJProcessor::getCurrentTransitionDecks() {
+    if (m_eState != ADJ_IDLE && m_eState != ADJ_LEFT_FADING && m_eState != ADJ_RIGHT_FADING) {
+        return {};
+    }
+    // The from deck is unset after a fade until the next track is loaded.
+    DeckAttributes* pFromDeck = getFromDeck();
+    if (!pFromDeck) {
+        return {};
+    }
+    DeckAttributes* pToDeck = getOtherDeck(pFromDeck);
+    if (!pToDeck || pFromDeck->loading || pToDeck->loading ||
+            pFromDeck->isEmpty() || pToDeck->isEmpty()) {
+        return {};
+    }
+    return {pFromDeck, pToDeck};
+}
+
+std::pair<TrackPointer, TrackPointer> AutoDJProcessor::getCurrentTransitionTracks() {
+    const auto [pFromDeck, pToDeck] = getCurrentTransitionDecks();
+    if (!pFromDeck) {
+        return {};
+    }
+    return {pFromDeck->getLoadedTrack(), pToDeck->getLoadedTrack()};
+}
+
+std::optional<AutoDJTransition> AutoDJProcessor::calculateAutomaticTransition(
+        const TrackPointer& pFromTrack,
+        const TrackPointer& pToTrack) {
+    VERIFY_OR_DEBUG_ASSERT(pFromTrack && pToTrack) {
+        return std::nullopt;
+    }
+    TrackAttributes fromTrack(pFromTrack);
+    TrackAttributes toTrack(pToTrack);
+    if (getEndSecond(&fromTrack) < kMinimumTrackDurationSec ||
+            getEndSecond(&toTrack) < kMinimumTrackDurationSec) {
+        return std::nullopt;
+    }
+    calculateTransitionImpl(&fromTrack,
+            &toTrack,
+            true,
+            /*applyCustomTransition*/ false);
+    // The calculated positions are fractions of the track length.
+    const double fromTrackEnd = fromTrack.trackEndPosition().value();
+    const double toTrackEnd = toTrack.trackEndPosition().value();
+    return AutoDJTransition{pFromTrack->getId(),
+            pToTrack->getId(),
+            mixxx::audio::FramePos(fromTrack.fadeBeginPos * fromTrackEnd),
+            mixxx::audio::FramePos(fromTrack.fadeEndPos * fromTrackEnd),
+            mixxx::audio::FramePos(toTrack.startPos * toTrackEnd)};
 }
 
 bool AutoDJProcessor::nextTrackLoaded() {

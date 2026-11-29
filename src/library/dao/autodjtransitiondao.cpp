@@ -38,7 +38,7 @@ std::optional<AutoDJTransition> AutoDJTransitionDAO::getTransition(
             mixxx::audio::FramePos::fromEngineSamplePos(query.fieldValue(2).toDouble())};
 }
 
-bool AutoDJTransitionDAO::saveTransition(const AutoDJTransition& transition) const {
+bool AutoDJTransitionDAO::saveTransition(const AutoDJTransition& transition) {
     VERIFY_OR_DEBUG_ASSERT(transition.fromTrackId.isValid() &&
             transition.toTrackId.isValid()) {
         return false;
@@ -70,7 +70,7 @@ bool AutoDJTransitionDAO::saveTransition(const AutoDJTransition& transition) con
 
 bool AutoDJTransitionDAO::deleteTransition(
         TrackId fromTrackId,
-        TrackId toTrackId) const {
+        TrackId toTrackId) {
     const auto statement =
             QStringLiteral("DELETE FROM %1 WHERE %2=:fromTrackId AND %3=:toTrackId")
                     .arg(kTable,
@@ -82,7 +82,7 @@ bool AutoDJTransitionDAO::deleteTransition(
     return query.execPrepared();
 }
 
-bool AutoDJTransitionDAO::onPurgingTracks(const QList<TrackId>& trackIds) const {
+bool AutoDJTransitionDAO::onPurgingTracks(const QList<TrackId>& trackIds) {
     const auto statement =
             QStringLiteral("DELETE FROM %1 WHERE %2=:trackId OR %3=:trackId")
                     .arg(kTable,

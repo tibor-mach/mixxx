@@ -33,6 +33,7 @@ class AutoDJTransitionDAOTest : public LibraryTest {
             : m_trackId1(addTrack(kTrackLocationTest1)),
               m_trackId2(addTrack(kTrackLocationTest2)),
               m_trackId3(addTrack(kTrackLocationTest3)) {
+        m_dao.initialize(dbConnection());
     }
 
     TrackId addTrack(const QString& trackLocation) const {
@@ -41,8 +42,8 @@ class AutoDJTransitionDAOTest : public LibraryTest {
         return pTrack ? pTrack->getId() : TrackId();
     }
 
-    const AutoDJTransitionDAO& dao() const {
-        return internalCollection()->getAutoDJTransitionDAO();
+    AutoDJTransitionDAO& dao() {
+        return m_dao;
     }
 
     QList<QVariant> selectRowIds() const {
@@ -58,6 +59,7 @@ class AutoDJTransitionDAOTest : public LibraryTest {
     const TrackId m_trackId1;
     const TrackId m_trackId2;
     const TrackId m_trackId3;
+    AutoDJTransitionDAO m_dao;
 };
 
 TEST_F(AutoDJTransitionDAOTest, SaveAndGet) {

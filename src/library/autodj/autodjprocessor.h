@@ -4,6 +4,7 @@
 #include <QString>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "audio/frame.h"
@@ -98,6 +99,19 @@ class AutoDJProcessor : public QObject {
     void fadeNow();
     AutoDJError toggleAutoDJ(bool enable);
 
+    /// Calculates the transition that the current transition mode makes from
+    /// the start of the from track into the to track, ignoring any custom
+    /// transition. The result may not be valid as a custom transition, e.g.
+    /// a negative transition time starts the to track before its beginning.
+    /// Returns std::nullopt if a track is too short for Auto DJ.
+    std::optional<AutoDJTransition> calculateAutomaticTransition(
+            const TrackPointer& pFromTrack,
+            const TrackPointer& pToTrack);
+
+    /// Returns the tracks of the transition that Auto DJ performs next or is
+    /// performing, or null pointers if there is none.
+    std::pair<TrackPointer, TrackPointer> getCurrentTransitionTracks();
+
   signals:
 #ifdef __STEM__
     void loadTrackToPlayer(TrackPointer pTrack,
@@ -112,6 +126,10 @@ class AutoDJProcessor : public QObject {
     void queueDurationChanged(int numTracks, mixxx::Duration duration);
     void transitionTimeChanged(int time);
     void randomTrackRequested(int tracksToAdd);
+    /// Emitted after the transition between the decks has been calculated.
+    /// Together with autoDJStateChanged() it notifies about changes of
+    /// getCurrentTransitionTracks().
+    void transitionCalculated();
 
   private slots:
     void crossfaderChanged(double value);
@@ -131,6 +149,7 @@ class AutoDJProcessor : public QObject {
     void playlistTracksChanged();
     void tracksChanged(const QSet<TrackId>& tracks);
     void multipleTracksChanged();
+    void autoDJTransitionChanged(TrackId fromTrackId, TrackId toTrackId);
 
     void controlEnableChangeRequest(double value);
     void controlFadeNow(double value);
@@ -179,7 +198,8 @@ class AutoDJProcessor : public QObject {
     void calculateTransitionImpl(
             TrackOrDeckAttributes* pFromDeck,
             TrackOrDeckAttributes* pToDeck,
-            bool seekToStartPoint);
+            bool seekToStartPoint,
+            bool applyCustomTransition);
     void useFixedFadeTime(
             TrackOrDeckAttributes* pFromDeck,
             TrackOrDeckAttributes* pToDeck,
@@ -195,6 +215,7 @@ class AutoDJProcessor : public QObject {
     DeckAttributes* getRightDeck();
     DeckAttributes* getOtherDeck(const DeckAttributes* pThisDeck);
     DeckAttributes* getFromDeck();
+    std::pair<DeckAttributes*, DeckAttributes*> getCurrentTransitionDecks();
 
     /// Calculates the total remaining duration of tracks in the AutoDJ playlist,
     /// excluding the track that is currently playing already.

@@ -14,10 +14,10 @@ class AutoDJTransitionDAO : public DAO {
             TrackId fromTrackId,
             TrackId toTrackId) const;
     /// Inserts the transition or replaces the one stored for the same pair.
-    bool saveTransition(const AutoDJTransition& transition) const;
+    bool saveTransition(const AutoDJTransition& transition);
     bool deleteTransition(
             TrackId fromTrackId,
-            TrackId toTrackId) const;
+            TrackId toTrackId);
     /// Deletes all transitions from or to any of the tracks.
-    bool onPurgingTracks(const QList<TrackId>& trackIds) const;
+    bool onPurgingTracks(const QList<TrackId>& trackIds);
 };
