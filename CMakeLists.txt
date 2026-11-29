@@ -1815,6 +1815,7 @@ add_library(
   src/widget/hexspinbox.cpp
   src/widget/hotcuedrag.cpp
   src/widget/paintable.cpp
+  src/widget/timespinbox.cpp
   src/widget/wanalysislibrarytableview.cpp
   src/widget/wbasewidget.cpp
   src/widget/wbattery.cpp
@@ -3030,6 +3031,7 @@ if(BUILD_TESTING)
     src/test/synctrackmetadatatest.cpp
     src/test/tableview_test.cpp
     src/test/taglibtest.cpp
+    src/test/timespinbox_test.cpp
     src/test/trackcollection_test.cpp
     src/test/trackdao_test.cpp
     src/test/trackexport_test.cpp
