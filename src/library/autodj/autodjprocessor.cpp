@@ -210,9 +210,10 @@ void AutoDJProcessor::updateQueueDuration() {
 mixxx::Duration AutoDJProcessor::calculateQueueDuration() {
     if (m_transitionMode == TransitionMode::FullIntroOutro ||
             m_transitionMode == TransitionMode::FadeAtOutroStart ||
-            m_transitionMode == TransitionMode::FixedSkipSilence) {
+            m_transitionMode == TransitionMode::FixedSkipSilence ||
+            queueHasCustomTransition()) {
         // The transition time between two tracks depends on both
-        // tracks for some transition modes
+        // tracks for some transition modes and for custom transitions
         TrackPointer previousTrack;
 
         double durationTotal = 0.0;
@@ -1810,6 +1811,22 @@ std::optional<AutoDJTransition> AutoDJProcessor::getApplicableCustomTransition(
         kLogger.debug() << "Applying custom transition" << *transition;
     }
     return transition;
+}
+
+bool AutoDJProcessor::queueHasCustomTransition() const {
+    const AutoDJTransitionDAO& transitionDao =
+            m_pTrackCollectionManager->internalCollection()->getAutoDJTransitionDAO();
+    TrackId fromTrackId;
+    const int numOfTracks = m_pAutoDJTableModel->rowCount();
+    for (int i = 0; i < numOfTracks; i++) {
+        const TrackId toTrackId = m_pAutoDJTableModel->getTrackId(m_pAutoDJTableModel->index(i, 0));
+        if (fromTrackId.isValid() && toTrackId.isValid() &&
+                transitionDao.getTransition(fromTrackId, toTrackId)) {
+            return true;
+        }
+        fromTrackId = toTrackId;
+    }
+    return false;
 }
 
 void AutoDJProcessor::playerTrackLoaded(DeckAttributes* pDeck, TrackPointer pTrack) {
