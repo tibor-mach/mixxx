@@ -20,6 +20,12 @@ struct AutoDJTransition {
     bool isValid(mixxx::audio::FramePos fromTrackEndPosition,
             mixxx::audio::FramePos toTrackEndPosition) const;
 
+    /// Returns true if the to track, started at the given second, keeps
+    /// playing until a fade of the given length has finished.
+    static bool toTrackCoversFade(double toTrackStartSecond,
+            double fadeSeconds,
+            double toTrackDurationSeconds);
+
     bool operator==(const AutoDJTransition&) const = default;
 };
 

@@ -1682,7 +1682,10 @@ void AutoDJProcessor::calculateTransitionImpl(
                 customTransition->fadeBeginPosition, pFromDeck);
         pFromDeck->fadeEndPos = framePositionToSeconds(
                 customTransition->fadeEndPosition, pFromDeck);
-        if (seekToStartPoint || toDeckPositionSeconds >= pToDeck->fadeBeginPos) {
+        if (seekToStartPoint || toDeckPositionSeconds >= pToDeck->fadeBeginPos ||
+                !AutoDJTransition::toTrackCoversFade(toDeckPositionSeconds,
+                        pFromDeck->fadeEndPos - pFromDeck->fadeBeginPos,
+                        toDeckDuration)) {
             pToDeck->startPos = framePositionToSeconds(
                     customTransition->startPosition, pToDeck);
         } else {
@@ -1793,14 +1796,21 @@ std::optional<AutoDJTransition> AutoDJProcessor::getApplicableCustomTransition(
     if (!transition) {
         return std::nullopt;
     }
-    if (!transition->isValid(pFromDeck->trackEndPosition(), pToDeck->trackEndPosition())) {
+    const double fadeBeginSecond =
+            framePositionToSeconds(transition->fadeBeginPosition, pFromDeck);
+    if (!transition->isValid(pFromDeck->trackEndPosition(), pToDeck->trackEndPosition()) ||
+            !AutoDJTransition::toTrackCoversFade(
+                    framePositionToSeconds(transition->startPosition, pToDeck),
+                    framePositionToSeconds(transition->fadeEndPosition, pFromDeck) -
+                            fadeBeginSecond,
+                    getEndSecond(pToDeck))) {
         if (kLogger.debugEnabled()) {
-            kLogger.debug() << "Ignoring custom transition out of track range"
+            kLogger.debug() << "Ignoring custom transition that does not fit the tracks"
                             << *transition;
         }
         return std::nullopt;
     }
-    if (fromDeckSecond > framePositionToSeconds(transition->fadeBeginPosition, pFromDeck)) {
+    if (fromDeckSecond > fadeBeginSecond) {
         if (kLogger.debugEnabled()) {
             kLogger.debug() << "Ignoring custom transition behind the play position"
                             << fromDeckSecond << *transition;
