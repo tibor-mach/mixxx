@@ -1,0 +1,284 @@
+#include "library/autodj/autodjtransitioneditormodel.h"
+
+#include <algorithm>
+
+#include "library/autodj/autodjprocessor.h"
+#include "library/autodj/track/trackattributes.h"
+#include "library/trackcollection.h"
+#include "moc_autodjtransitioneditormodel.cpp"
+#include "track/track.h"
+#include "util/fpclassify.h"
+
+namespace {
+
+const QHash<int, QByteArray> kRoleNames = {
+        {AutoDJTransitionEditorModel::FromTrackRole, "fromTrack"},
+        {AutoDJTransitionEditorModel::ToTrackRole, "toTrack"},
+        {AutoDJTransitionEditorModel::FadeBeginSecondRole, "fadeBeginSecond"},
+        {AutoDJTransitionEditorModel::FadeEndSecondRole, "fadeEndSecond"},
+        {AutoDJTransitionEditorModel::StartSecondRole, "startSecond"},
+        {AutoDJTransitionEditorModel::IsCustomRole, "isCustom"},
+        {AutoDJTransitionEditorModel::IsCurrentRole, "isCurrent"},
+};
+
+double positionToSecond(mixxx::audio::FramePos position, const TrackPointer& pTrack) {
+    return position.value() / pTrack->getSampleRate();
+}
+
+// The estimated end of a track may lie behind its last frame. Rounding it down
+// keeps a fade that ends at the end within the track that Auto DJ loads.
+mixxx::audio::FramePos lastTrackPosition(const TrackPointer& pTrack) {
+    return TrackAttributes(pTrack).trackEndPosition().toLowerFrameBoundary();
+}
+
+bool fitsTracks(const AutoDJTransition& transition,
+        const TrackPointer& pFromTrack,
+        const TrackPointer& pToTrack) {
+    const mixxx::audio::FramePos toTrackEndPosition = TrackAttributes(pToTrack).trackEndPosition();
+    return transition.isValid(TrackAttributes(pFromTrack).trackEndPosition(), toTrackEndPosition) &&
+            AutoDJTransition::toTrackCoversFade(
+                    positionToSecond(transition.startPosition, pToTrack),
+                    positionToSecond(transition.fadeEndPosition, pFromTrack) -
+                            positionToSecond(transition.fadeBeginPosition, pFromTrack),
+                    positionToSecond(toTrackEndPosition, pToTrack));
+}
+
+// Sets the position of the given role and clamps it to the range that the
+// other positions allow, after clamping those to fit the tracks.
+AutoDJTransition editedTransition(const AutoDJTransition& transition,
+        const TrackPointer& pFromTrack,
+        const TrackPointer& pToTrack,
+        int role,
+        double second) {
+    const double toFramesPerFromFrame = pToTrack->getSampleRate() / pFromTrack->getSampleRate();
+    const double fromTrackEnd = lastTrackPosition(pFromTrack).value();
+    const double latestStart = std::max(0.0,
+            lastTrackPosition(pToTrack).value() -
+                    AutoDJTransition::kMinimumPlaySecondsAfterFade *
+                            pToTrack->getSampleRate());
+
+    double fadeEnd = std::clamp(transition.fadeEndPosition.value(), 0.0, fromTrackEnd);
+    double start = std::clamp(transition.startPosition.value(), 0.0, latestStart);
+    // The to track must not end before the fade does.
+    const double maxFadeLength = (latestStart - start) / toFramesPerFromFrame;
+    const double earliestFadeBegin = std::max(0.0, fadeEnd - maxFadeLength);
+    double fadeBegin = std::clamp(transition.fadeBeginPosition.value(), earliestFadeBegin, fadeEnd);
+    switch (role) {
+    case AutoDJTransitionEditorModel::FadeBeginSecondRole:
+        fadeBegin = std::clamp(second * pFromTrack->getSampleRate(), earliestFadeBegin, fadeEnd);
+        break;
+    case AutoDJTransitionEditorModel::FadeEndSecondRole:
+        fadeEnd = std::clamp(second * pFromTrack->getSampleRate(),
+                fadeBegin,
+                std::min(fromTrackEnd, fadeBegin + maxFadeLength));
+        break;
+    case AutoDJTransitionEditorModel::StartSecondRole:
+        start = std::clamp(second * pToTrack->getSampleRate(),
+                0.0,
+                std::max(0.0, latestStart - (fadeEnd - fadeBegin) * toFramesPerFromFrame));
+        break;
+    default:
+        DEBUG_ASSERT(!"unexpected role");
+    }
+    return AutoDJTransition{transition.fromTrackId,
+            transition.toTrackId,
+            mixxx::audio::FramePos(fadeBegin),
+            mixxx::audio::FramePos(fadeEnd),
+            mixxx::audio::FramePos(start)};
+}
+
+} // namespace
+
+AutoDJTransitionEditorModel::AutoDJTransitionEditorModel(QObject* pParent,
+        AutoDJProcessor* pAutoDJProcessor,
+        TrackCollection* pTrackCollection)
+        : QAbstractListModel(pParent),
+          m_pAutoDJProcessor(pAutoDJProcessor),
+          m_pTrackCollection(pTrackCollection),
+          m_rows(currentRows()) {
+    // Auto DJ recalculates the queue duration whenever an input of the
+    // transitions changes: the queue, the transition mode or time, a track or
+    // a custom transition.
+    connect(m_pAutoDJProcessor,
+            &AutoDJProcessor::queueDurationChanged,
+            this,
+            &AutoDJTransitionEditorModel::slotUpdateTransitions);
+    connect(m_pAutoDJProcessor,
+            &AutoDJProcessor::transitionCalculated,
+            this,
+            &AutoDJTransitionEditorModel::slotUpdateRows);
+    connect(m_pAutoDJProcessor,
+            &AutoDJProcessor::autoDJStateChanged,
+            this,
+            &AutoDJTransitionEditorModel::slotUpdateRows);
+}
+
+int AutoDJTransitionEditorModel::rowCount(const QModelIndex& parent) const {
+    if (parent.isValid()) {
+        return 0;
+    }
+    return static_cast<int>(m_rows.size());
+}
+
+QVariant AutoDJTransitionEditorModel::data(const QModelIndex& index, int role) const {
+    if (index.row() < 0 || index.row() >= m_rows.size()) {
+        return QVariant();
+    }
+    const Row& row = m_rows.at(index.row());
+    switch (role) {
+    case Qt::DisplayRole:
+        return QStringLiteral("%1 → %2").arg(row.pFromTrack->getInfo(), row.pToTrack->getInfo());
+    case FromTrackRole:
+        return QVariant::fromValue(row.pFromTrack);
+    case ToTrackRole:
+        return QVariant::fromValue(row.pToTrack);
+    case FadeBeginSecondRole:
+    case FadeEndSecondRole:
+    case StartSecondRole: {
+        const std::optional<AutoDJTransition> transition = effectiveTransition(row);
+        if (!transition) {
+            return QVariant();
+        }
+        if (role == FadeBeginSecondRole) {
+            return positionToSecond(transition->fadeBeginPosition, row.pFromTrack);
+        }
+        if (role == FadeEndSecondRole) {
+            return positionToSecond(transition->fadeEndPosition, row.pFromTrack);
+        }
+        return positionToSecond(transition->startPosition, row.pToTrack);
+    }
+    case IsCustomRole:
+        return customTransition(row).has_value();
+    case IsCurrentRole:
+        return row.isCurrent;
+    default:
+        return QVariant();
+    }
+}
+
+bool AutoDJTransitionEditorModel::setData(
+        const QModelIndex& index, const QVariant& value, int role) {
+    if (index.row() < 0 || index.row() >= m_rows.size() ||
+            (role != FadeBeginSecondRole && role != FadeEndSecondRole &&
+                    role != StartSecondRole)) {
+        return false;
+    }
+    bool ok = false;
+    const double second = value.toDouble(&ok);
+    if (!ok || !util_isfinite(second)) {
+        return false;
+    }
+    const Row& row = m_rows.at(index.row());
+    if (!row.pFromTrack->getId().isValid() || !row.pToTrack->getId().isValid()) {
+        return false;
+    }
+    const std::optional<AutoDJTransition> transition = effectiveTransition(row);
+    if (!transition) {
+        return false;
+    }
+    // Auto DJ notifies about the change, see slotUpdateTransitions().
+    return m_pTrackCollection->saveAutoDJTransition(editedTransition(
+            *transition, row.pFromTrack, row.pToTrack, role, second));
+}
+
+QHash<int, QByteArray> AutoDJTransitionEditorModel::roleNames() const {
+    return kRoleNames;
+}
+
+bool AutoDJTransitionEditorModel::resetToAutomatic(int row) {
+    if (row < 0 || row >= m_rows.size()) {
+        return false;
+    }
+    return m_pTrackCollection->deleteAutoDJTransition(
+            m_rows.at(row).pFromTrack->getId(), m_rows.at(row).pToTrack->getId());
+}
+
+void AutoDJTransitionEditorModel::slotUpdateRows() {
+    const QList<Row> rows = currentRows();
+    // Only replace the rows between the unchanged ones at both ends, so that
+    // views keep their selection on the rows that stay.
+    qsizetype unchangedFront = 0;
+    while (unchangedFront < rows.size() && unchangedFront < m_rows.size() &&
+            rows.at(unchangedFront) == m_rows.at(unchangedFront)) {
+        unchangedFront++;
+    }
+    qsizetype unchangedBack = 0;
+    while (unchangedBack < rows.size() - unchangedFront &&
+            unchangedBack < m_rows.size() - unchangedFront &&
+            rows.at(rows.size() - 1 - unchangedBack) ==
+                    m_rows.at(m_rows.size() - 1 - unchangedBack)) {
+        unchangedBack++;
+    }
+    const qsizetype removedCount = m_rows.size() - unchangedFront - unchangedBack;
+    if (removedCount > 0) {
+        beginRemoveRows(QModelIndex(),
+                static_cast<int>(unchangedFront),
+                static_cast<int>(unchangedFront + removedCount - 1));
+        m_rows.remove(unchangedFront, removedCount);
+        endRemoveRows();
+    }
+    const qsizetype insertedCount = rows.size() - unchangedFront - unchangedBack;
+    if (insertedCount > 0) {
+        beginInsertRows(QModelIndex(),
+                static_cast<int>(unchangedFront),
+                static_cast<int>(unchangedFront + insertedCount - 1));
+        for (qsizetype i = 0; i < insertedCount; i++) {
+            m_rows.insert(unchangedFront + i, rows.at(unchangedFront + i));
+        }
+        endInsertRows();
+    }
+}
+
+void AutoDJTransitionEditorModel::slotUpdateTransitions() {
+    slotUpdateRows();
+    if (!m_rows.isEmpty()) {
+        emit dataChanged(index(0), index(rowCount() - 1));
+    }
+}
+
+QList<AutoDJTransitionEditorModel::Row> AutoDJTransitionEditorModel::currentRows() const {
+    // The tracks in the order that Auto DJ plays them. The track on the to
+    // deck usually waits at the top of the queue.
+    TrackPointerList tracks;
+    const auto [pFromTrack, pToTrack] = m_pAutoDJProcessor->getCurrentTransitionTracks();
+    if (pFromTrack) {
+        tracks << pFromTrack << pToTrack;
+    }
+    PlaylistTableModel* pQueue = m_pAutoDJProcessor->getTableModel();
+    for (int i = 0; i < pQueue->rowCount(); i++) {
+        TrackPointer pTrack = pQueue->getTrack(pQueue->index(i, 0));
+        if (pTrack && !(i == 0 && pToTrack && pTrack->getId() == pToTrack->getId())) {
+            tracks << pTrack;
+        }
+    }
+    QList<Row> rows;
+    for (qsizetype i = 1; i < tracks.size(); i++) {
+        rows.append(Row{tracks.at(i - 1), tracks.at(i), i == 1 && pFromTrack != nullptr});
+    }
+    return rows;
+}
+
+std::optional<AutoDJTransition> AutoDJTransitionEditorModel::customTransition(
+        const Row& row) const {
+    if (!row.pFromTrack->getId().isValid() || !row.pToTrack->getId().isValid() ||
+            !row.pFromTrack->getSampleRate().isValid() ||
+            !row.pToTrack->getSampleRate().isValid()) {
+        return std::nullopt;
+    }
+    const std::optional<AutoDJTransition> transition =
+            m_pTrackCollection->getAutoDJTransitionDAO().getTransition(
+                    row.pFromTrack->getId(), row.pToTrack->getId());
+    if (!transition || !fitsTracks(*transition, row.pFromTrack, row.pToTrack)) {
+        return std::nullopt;
+    }
+    return transition;
+}
+
+std::optional<AutoDJTransition> AutoDJTransitionEditorModel::effectiveTransition(
+        const Row& row) const {
+    const std::optional<AutoDJTransition> transition = customTransition(row);
+    if (transition) {
+        return transition;
+    }
+    return m_pAutoDJProcessor->calculateAutomaticTransition(row.pFromTrack, row.pToTrack);
+}
