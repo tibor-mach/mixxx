@@ -1449,6 +1449,8 @@ add_library(
   src/library/autodj/autodjtransitioneditormodel.cpp
   src/library/autodj/dlgautodj.cpp
   src/library/autodj/dlgautodj.ui
+  src/library/autodj/dlgautodjtransitions.cpp
+  src/library/autodj/dlgautodjtransitions.ui
   src/library/autodj/track/deckattributes.cpp
   src/library/autodj/track/trackattributes.cpp
   src/library/autodj/track/trackordeckattributes.cpp
