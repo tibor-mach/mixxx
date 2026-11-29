@@ -1470,6 +1470,7 @@ add_library(
   src/library/dateformatbroadcaster.cpp
   src/library/dao/analysisdao.cpp
   src/library/dao/autodjcratesdao.cpp
+  src/library/dao/autodjtransitiondao.cpp
   src/library/dao/cuedao.cpp
   src/library/dao/directorydao.cpp
   src/library/dao/libraryhashdao.cpp
@@ -2923,6 +2924,7 @@ if(BUILD_TESTING)
     src/test/analyzersilence_test.cpp
     src/test/audiotaperpot_test.cpp
     src/test/autodjprocessor_test.cpp
+    src/test/autodjtransitiondao_test.cpp
     src/test/basetrackcache_test.cpp
     src/test/beatgridtest.cpp
     src/test/beatmaptest.cpp
