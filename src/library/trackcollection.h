@@ -91,6 +91,9 @@ class TrackCollection : public QObject,
 
     bool updateAutoDjCrate(CrateId crateId, bool isAutoDjSource);
 
+    bool saveAutoDJTransition(const AutoDJTransition& transition);
+    bool deleteAutoDJTransition(TrackId fromTrackId, TrackId toTrackId);
+
   signals:
     // Forwarded signals from LibraryScanner
     void scanTrackAdded(TrackPointer pTrack);
@@ -112,6 +115,8 @@ class TrackCollection : public QObject,
             const QList<TrackId>& tracksRemoved);
     void crateSummaryChanged(
             const QSet<CrateId>& crates);
+
+    void autoDJTransitionChanged(TrackId fromTrackId, TrackId toTrackId);
 
   private:
     friend class TrackCollectionManager;

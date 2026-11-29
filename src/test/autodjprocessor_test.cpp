@@ -264,7 +264,7 @@ class AutoDJProcessorTest : public LibraryTest {
             double startSecond) {
         const double fromSampleRate = pFromTrack->getSampleRate();
         const double toSampleRate = pToTrack->getSampleRate();
-        EXPECT_TRUE(internalCollection()->getAutoDJTransitionDAO().saveTransition(
+        EXPECT_TRUE(internalCollection()->saveAutoDJTransition(
                 AutoDJTransition{pFromTrack->getId(),
                         pToTrack->getId(),
                         mixxx::audio::FramePos(fadeBeginSecond * fromSampleRate),

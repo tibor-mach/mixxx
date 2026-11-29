@@ -582,6 +582,35 @@ bool TrackCollection::updateAutoDjCrate(
     return updateCrate(crate);
 }
 
+bool TrackCollection::saveAutoDJTransition(
+        const AutoDJTransition& transition) {
+    DEBUG_ASSERT_QOBJECT_THREAD_AFFINITY(this);
+
+    VERIFY_OR_DEBUG_ASSERT(m_autoDJTransitionDao.saveTransition(transition)) {
+        return false;
+    }
+
+    // Emit signals
+    emit autoDJTransitionChanged(transition.fromTrackId, transition.toTrackId);
+
+    return true;
+}
+
+bool TrackCollection::deleteAutoDJTransition(
+        TrackId fromTrackId,
+        TrackId toTrackId) {
+    DEBUG_ASSERT_QOBJECT_THREAD_AFFINITY(this);
+
+    VERIFY_OR_DEBUG_ASSERT(m_autoDJTransitionDao.deleteTransition(fromTrackId, toTrackId)) {
+        return false;
+    }
+
+    // Emit signals
+    emit autoDJTransitionChanged(fromTrackId, toTrackId);
+
+    return true;
+}
+
 bool TrackCollection::saveTrack(Track* pTrack) const {
     DEBUG_ASSERT_QOBJECT_THREAD_AFFINITY(this);
 
