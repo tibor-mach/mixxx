@@ -1449,6 +1449,8 @@ add_library(
   src/library/autodj/autodjtransitioneditormodel.cpp
   src/library/autodj/dlgautodj.cpp
   src/library/autodj/dlgautodj.ui
+  src/library/autodj/dlgautodjtransitions.cpp
+  src/library/autodj/dlgautodjtransitions.ui
   src/library/autodj/track/deckattributes.cpp
   src/library/autodj/track/trackattributes.cpp
   src/library/autodj/track/trackordeckattributes.cpp
@@ -1815,6 +1817,7 @@ add_library(
   src/widget/hexspinbox.cpp
   src/widget/hotcuedrag.cpp
   src/widget/paintable.cpp
+  src/widget/timespinbox.cpp
   src/widget/wanalysislibrarytableview.cpp
   src/widget/wbasewidget.cpp
   src/widget/wbattery.cpp
@@ -3030,6 +3033,7 @@ if(BUILD_TESTING)
     src/test/synctrackmetadatatest.cpp
     src/test/tableview_test.cpp
     src/test/taglibtest.cpp
+    src/test/timespinbox_test.cpp
     src/test/trackcollection_test.cpp
     src/test/trackdao_test.cpp
     src/test/trackexport_test.cpp
@@ -3109,6 +3113,11 @@ if(BUILD_TESTING)
   endif()
 
   set_target_properties(mixxx-test PROPERTIES AUTOMOC ON)
+  # Dialog headers include the ui_*.h headers that AUTOUIC generates for mixxx-lib.
+  target_include_directories(
+    mixxx-test
+    PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/mixxx-lib_autogen/include"
+  )
   target_link_libraries(
     mixxx-test
     PRIVATE mixxx-lib mixxx-gitinfostore GTest::gtest GTest::gmock

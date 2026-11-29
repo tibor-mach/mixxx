@@ -5,8 +5,10 @@
 #include <QMessageBox>
 
 #include "controllers/keyboard/keyboardeventfilter.h"
+#include "library/autodj/dlgautodjtransitions.h"
 #include "library/library.h"
 #include "library/playlisttablemodel.h"
+#include "library/trackcollectionmanager.h"
 #include "moc_dlgautodj.cpp"
 #include "track/track.h"
 #include "util/assert.h"
@@ -28,6 +30,7 @@ DlgAutoDJ::DlgAutoDJ(WLibrary* parent,
           Ui::DlgAutoDJ(),
           m_pConfig(pConfig),
           m_pAutoDJProcessor(pProcessor),
+          m_pTrackCollection(pLibrary->trackCollectionManager()->internalCollection()),
           m_pTrackTableView(new WTrackTableView(this,
                   m_pConfig,
                   pLibrary,
@@ -92,6 +95,12 @@ DlgAutoDJ::DlgAutoDJ(WLibrary* parent,
     setupActionButton(pushButtonSkipNext, &DlgAutoDJ::skipNextButton, tr("Skip"));
     setupActionButton(pushButtonShuffle, &DlgAutoDJ::shufflePlaylistButton, tr("Shuffle"));
     setupActionButton(pushButtonAddRandomTrack, &DlgAutoDJ::addRandomTrackButton, tr("Random"));
+    connect(pushButtonTransitions,
+            &QPushButton::clicked,
+            this,
+            &DlgAutoDJ::slotShowTransitions);
+    // The skins don't style this button yet, so it always needs its text.
+    pushButtonTransitions->setText(tr("Transitions"));
 
     m_enableBtnTooltip = tr(
             "Enable Auto DJ\n"
@@ -116,6 +125,8 @@ DlgAutoDJ::DlgAutoDJ(WLibrary* parent,
     QString addRandomTrackBtnTooltip = tr(
             "Adds a random track from track sources (crates) to the Auto DJ queue.\n"
             "If no track sources are configured, the track is added from the library instead.");
+    QString transitionsBtnTooltip = tr(
+            "Edit the transitions between the tracks in the Auto DJ queue");
     QString repeatBtnTooltip = tr(
             "Repeat the playlist");
     QString spinBoxTransitionTooltip = tr(
@@ -155,6 +166,7 @@ DlgAutoDJ::DlgAutoDJ(WLibrary* parent,
     pushButtonSkipNext->setToolTip(skipBtnTooltip);
     pushButtonShuffle->setToolTip(shuffleBtnTooltip);
     pushButtonAddRandomTrack->setToolTip(addRandomTrackBtnTooltip);
+    pushButtonTransitions->setToolTip(transitionsBtnTooltip);
     pushButtonRepeatPlaylist->setToolTip(repeatBtnTooltip);
     spinBoxTransition->setToolTip(spinBoxTransitionTooltip);
     labelTransitionAppendix->setToolTip(labelTransitionTooltip);
@@ -237,6 +249,8 @@ DlgAutoDJ::~DlgAutoDJ() {
     // Delete m_pTrackTableView before the table model. This is because the
     // table view saves the header state using the model.
     delete m_pTrackTableView;
+    // It belongs to the main window, but must not outlive this view.
+    delete m_pTransitionsDialog;
 }
 
 void DlgAutoDJ::setupActionButton(QPushButton* pButton,
@@ -273,6 +287,19 @@ void DlgAutoDJ::skipNextButton(bool) {
 void DlgAutoDJ::fadeNowButton(bool) {
     // Activate regardless of button being checked
     m_pAutoDJProcessor->fadeNow();
+}
+
+void DlgAutoDJ::slotShowTransitions() {
+    if (!m_pTransitionsDialog) {
+        // A dialog of the main window doesn't keep Mixxx running when the
+        // main window is closed. The main window has no skin style sheet.
+        m_pTransitionsDialog = new DlgAutoDJTransitions(
+                window(), m_pAutoDJProcessor, m_pTrackCollection);
+        m_pTransitionsDialog->setAttribute(Qt::WA_DeleteOnClose);
+    }
+    m_pTransitionsDialog->show();
+    m_pTransitionsDialog->raise();
+    m_pTransitionsDialog->activateWindow();
 }
 
 void DlgAutoDJ::toggleAutoDJButton(bool enable) {

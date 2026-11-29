@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QPointer>
 #include <QString>
 #include <QWidget>
 
@@ -9,7 +10,9 @@
 #include "preferences/usersettings.h"
 #include "track/track_decl.h"
 
+class DlgAutoDJTransitions;
 class PlaylistTableModel;
+class TrackCollection;
 class WLibrary;
 class WTrackTableView;
 class Library;
@@ -60,6 +63,9 @@ class DlgAutoDJ : public QWidget, public Ui::DlgAutoDJ, public LibraryView {
 #endif
     void trackSelected(TrackPointer pTrack);
 
+  private slots:
+    void slotShowTransitions();
+
   private:
     void setupActionButton(QPushButton* pButton,
             void (DlgAutoDJ::*pSlot)(bool),
@@ -69,10 +75,12 @@ class DlgAutoDJ : public QWidget, public Ui::DlgAutoDJ, public LibraryView {
     const UserSettingsPointer m_pConfig;
 
     AutoDJProcessor* const m_pAutoDJProcessor;
+    TrackCollection* const m_pTrackCollection;
     WTrackTableView* const m_pTrackTableView;
     const bool m_bShowButtonText;
 
     PlaylistTableModel* m_pAutoDJTableModel;
+    QPointer<DlgAutoDJTransitions> m_pTransitionsDialog;
 
     QString m_enableBtnTooltip;
     QString m_disableBtnTooltip;
