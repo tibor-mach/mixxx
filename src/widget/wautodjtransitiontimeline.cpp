@@ -137,6 +137,12 @@ void WAutoDJTransitionTimeline::drawLane(QPainter* pPainter,
             fontMetrics().elidedText(pTrack->getInfo(),
                     Qt::ElideRight,
                     static_cast<int>(textRect.width())));
+    if (pixmap.isNull()) {
+        pPainter->drawText(textRect,
+                Qt::AlignCenter | Qt::TextWordWrap,
+                tr("Waveform not loaded yet. It appears once the track is "
+                   "analyzed, e.g. when it is loaded to a deck."));
+    }
 }
 
 void WAutoDJTransitionTimeline::drawFade(
