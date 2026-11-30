@@ -1,5 +1,6 @@
 #include "widget/wautodjtransitiontimeline.h"
 
+#include <QMouseEvent>
 #include <QPainter>
 
 #include "control/controlproxy.h"
@@ -7,18 +8,32 @@
 #include "moc_wautodjtransitiontimeline.cpp"
 #include "track/track.h"
 #include "util/painterscope.h"
-#include "widget/autodjtransitiontimelinegeometry.h"
+#include "widget/autodjtransitionsnapping.h"
 
 namespace {
 
 // The overview of a whole track, scaled into its lane.
 constexpr QSize kOverviewSize(1920, 128);
-constexpr int kLaneSpacing = 4;
 constexpr int kTextMargin = 4;
 constexpr int kFadeAlpha = 80;
 const QColor kLaneColor(32, 32, 32);
 const QColor kNotPlayedColor(0, 0, 0, 160);
 const QColor kTextColor(Qt::white);
+
+Qt::CursorShape cursorShape(mixxx::AutoDJTransitionTimelineGeometry::Handle handle,
+        bool dragging) {
+    switch (handle) {
+    case mixxx::AutoDJTransitionTimelineGeometry::Handle::Fade:
+    case mixxx::AutoDJTransitionTimelineGeometry::Handle::ToTrack:
+        return dragging ? Qt::ClosedHandCursor : Qt::OpenHandCursor;
+    case mixxx::AutoDJTransitionTimelineGeometry::Handle::FadeBegin:
+    case mixxx::AutoDJTransitionTimelineGeometry::Handle::FadeEnd:
+        return Qt::SizeHorCursor;
+    case mixxx::AutoDJTransitionTimelineGeometry::Handle::None:
+        break;
+    }
+    return Qt::ArrowCursor;
+}
 
 } // namespace
 
@@ -41,6 +56,13 @@ WAutoDJTransitionTimeline::WAutoDJTransitionTimeline(QWidget* pParent)
             this,
             &WAutoDJTransitionTimeline::slotOverviewChanged);
     m_pTypeControl->connectValueChanged(this, &WAutoDJTransitionTimeline::slotTypeControlChanged);
+    setMouseTracking(true);
+    // Receive Escape to cancel a drag.
+    setFocusPolicy(Qt::ClickFocus);
+    setToolTip(tr("Drag the fade or its edges to move or resize it, and the lower "
+                  "track to change where it starts.") +
+            QChar('\n') +
+            tr("Positions snap to the beats, hold Shift to move them freely."));
 }
 
 void WAutoDJTransitionTimeline::setSignalColors(const WaveformSignalColors& signalColors) {
@@ -87,22 +109,119 @@ void WAutoDJTransitionTimeline::paintEvent(QPaintEvent*) {
     if (!m_pFromTrack || !m_pToTrack) {
         return;
     }
-    const double fromTrackDuration = m_pFromTrack->getDuration();
-    const double toTrackDuration = m_pToTrack->getDuration();
-    // One pixel less, so that lines at both ends are visible.
-    const mixxx::AutoDJTransitionTimelineGeometry geometry(
-            fromTrackDuration, toTrackDuration, m_fadeBegin, m_start, width() - 1);
-    const double laneHeight = (height() - kLaneSpacing) / 2.0;
-    const QRectF fromLane(QPointF(geometry.fromTrackX(0.0), 0.0),
-            QPointF(geometry.fromTrackX(fromTrackDuration), laneHeight));
-    const QRectF toLane(QPointF(geometry.toTrackX(0.0), height() - laneHeight),
-            QPointF(geometry.toTrackX(toTrackDuration), height()));
+    const Geometry geometry = timelineGeometry();
+    const QRectF fromLane = geometry.fromTrackLane();
+    const QRectF toLane = geometry.toTrackLane();
 
     QPainter painter(this);
     // The from track stops at the fade end, the to track plays from its start.
     drawLane(&painter, fromLane, fromLane.left(), geometry.fromTrackX(m_fadeEnd), m_pFromTrack);
     drawLane(&painter, toLane, geometry.toTrackX(m_start), toLane.right(), m_pToTrack);
     drawFade(&painter, geometry.fromTrackX(m_fadeBegin), geometry.fromTrackX(m_fadeEnd));
+}
+
+void WAutoDJTransitionTimeline::mousePressEvent(QMouseEvent* pEvent) {
+    if (pEvent->button() != Qt::LeftButton || !m_pFromTrack || !m_pToTrack) {
+        return;
+    }
+    const Geometry::Handle handle = timelineGeometry().handleAt(pEvent->position());
+    if (handle == Geometry::Handle::None) {
+        return;
+    }
+    // Keep the view while dragging, even if the tracks no longer fit.
+    m_drag = Drag{handle,
+            pEvent->position().x(),
+            fullRange(),
+            m_fadeBegin,
+            m_fadeEnd,
+            m_start};
+    updateCursor(pEvent->position());
+    emit dragStarted();
+}
+
+void WAutoDJTransitionTimeline::mouseMoveEvent(QMouseEvent* pEvent) {
+    if (!m_pFromTrack || !m_pToTrack) {
+        return;
+    }
+    if (!m_drag) {
+        updateCursor(pEvent->position());
+        return;
+    }
+    const Geometry geometry = timelineGeometry();
+    const double offset = geometry.fromTrackSecond(pEvent->position().x()) -
+            geometry.fromTrackSecond(m_drag->pressX);
+    const bool snap = !pEvent->modifiers().testFlag(Qt::ShiftModifier);
+    const mixxx::BeatsPointer pFromTrackBeats = snap ? m_pFromTrack->getBeats() : nullptr;
+    const mixxx::BeatsPointer pToTrackBeats = snap ? m_pToTrack->getBeats() : nullptr;
+    using namespace mixxx::autodjtransitionsnapping;
+    switch (m_drag->handle) {
+    case Geometry::Handle::Fade:
+        emit fadeMoved(snapToBeat(pFromTrackBeats, m_drag->fadeBegin + offset));
+        break;
+    case Geometry::Handle::FadeBegin:
+        emit fadeBeginMoved(snapToBeat(pFromTrackBeats, m_drag->fadeBegin + offset));
+        break;
+    case Geometry::Handle::FadeEnd:
+        emit fadeEndMoved(snapToBeat(pFromTrackBeats, m_drag->fadeEnd + offset));
+        break;
+    case Geometry::Handle::ToTrack:
+        emit toTrackMoved(snapStartToBeats(pFromTrackBeats,
+                pToTrackBeats,
+                m_drag->fadeBegin,
+                m_drag->start - offset));
+        break;
+    case Geometry::Handle::None:
+        break;
+    }
+}
+
+void WAutoDJTransitionTimeline::mouseReleaseEvent(QMouseEvent* pEvent) {
+    if (pEvent->button() != Qt::LeftButton || !m_drag) {
+        return;
+    }
+    m_drag.reset();
+    emit dragFinished();
+    update();
+    if (m_pFromTrack && m_pToTrack) {
+        updateCursor(pEvent->position());
+    }
+}
+
+void WAutoDJTransitionTimeline::keyPressEvent(QKeyEvent* pEvent) {
+    if (m_drag && pEvent->key() == Qt::Key_Escape) {
+        m_drag.reset();
+        emit dragCanceled();
+        update();
+        unsetCursor();
+        return;
+    }
+    QWidget::keyPressEvent(pEvent);
+}
+
+mixxx::AutoDJTransitionTimelineGeometry::Range WAutoDJTransitionTimeline::fullRange() const {
+    return Geometry::fullRange(
+            m_pFromTrack->getDuration(), m_pToTrack->getDuration(), m_fadeBegin, m_start);
+}
+
+mixxx::AutoDJTransitionTimelineGeometry WAutoDJTransitionTimeline::timelineGeometry() const {
+    const Geometry::Range visibleRange =
+            m_drag ? m_drag->visibleRange : fullRange();
+    // One pixel less, so that lines at both ends are visible.
+    return Geometry(m_pFromTrack->getDuration(),
+            m_pToTrack->getDuration(),
+            m_fadeBegin,
+            m_fadeEnd,
+            m_start,
+            visibleRange,
+            QSizeF(width() - 1, height()));
+}
+
+void WAutoDJTransitionTimeline::updateCursor(const QPointF& point) {
+    if (m_drag) {
+        setCursor(cursorShape(m_drag->handle, true));
+    } else {
+        setCursor(cursorShape(timelineGeometry().handleAt(point), false));
+    }
 }
 
 void WAutoDJTransitionTimeline::drawLane(QPainter* pPainter,

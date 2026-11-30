@@ -1,40 +1,68 @@
 #pragma once
 
-#include <algorithm>
+#include <QPointF>
+#include <QRectF>
+#include <QSizeF>
 
 namespace mixxx {
 
 /// Places the two tracks of an Auto DJ transition on one horizontal axis,
-/// with the start of the to track at the fade begin of the from track. The
-/// axis spans both tracks. Positions are in seconds of the track at tempo 1.
+/// the from track in the upper lane and the to track in the lower lane, with
+/// the start of the to track at the fade begin of the from track. Positions
+/// are in seconds of the track at tempo 1, the axis is in seconds of the from
+/// track.
 class AutoDJTransitionTimelineGeometry {
   public:
+    /// The parts of the timeline that can be dragged.
+    enum class Handle {
+        None,
+        Fade,
+        FadeBegin,
+        FadeEnd,
+        ToTrack,
+    };
+
+    struct Range {
+        double begin;
+        double end;
+
+        bool operator==(const Range&) const = default;
+    };
+
+    /// The part of the axis that shows both tracks.
+    static Range fullRange(double fromTrackDuration,
+            double toTrackDuration,
+            double fadeBegin,
+            double start);
+
     AutoDJTransitionTimelineGeometry(double fromTrackDuration,
             double toTrackDuration,
             double fadeBegin,
+            double fadeEnd,
             double start,
-            double width)
-            : m_toTrackOffset(fadeBegin - start),
-              m_begin(std::min(0.0, m_toTrackOffset)),
-              m_pixelsPerSecond(0.0) {
-        const double length =
-                std::max(fromTrackDuration, m_toTrackOffset + toTrackDuration) - m_begin;
-        if (length > 0.0) {
-            m_pixelsPerSecond = width / length;
-        }
-    }
+            Range visibleRange,
+            const QSizeF& size);
 
-    double fromTrackX(double second) const {
-        return (second - m_begin) * m_pixelsPerSecond;
-    }
-
-    double toTrackX(double second) const {
-        return fromTrackX(second + m_toTrackOffset);
-    }
+    double fromTrackX(double second) const;
+    double toTrackX(double second) const;
+    /// The inverse of fromTrackX().
+    double fromTrackSecond(double x) const;
+    QRectF fromTrackLane() const;
+    QRectF toTrackLane() const;
+    /// The fade edges extend over both lanes, the fade itself is dragged in
+    /// the lane of the from track.
+    Handle handleAt(const QPointF& point) const;
 
   private:
+    double laneHeight() const;
+
+    double m_fromTrackDuration;
+    double m_toTrackDuration;
+    double m_fadeBegin;
+    double m_fadeEnd;
     double m_toTrackOffset;
-    double m_begin;
+    Range m_visibleRange;
+    QSizeF m_size;
     double m_pixelsPerSecond;
 };
 
