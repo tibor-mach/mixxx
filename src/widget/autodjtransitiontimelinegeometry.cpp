@@ -9,6 +9,7 @@ namespace {
 
 constexpr double kLaneSpacing = 4;
 constexpr double kHandleTolerance = 4;
+constexpr double kMinimumVisibleSeconds = 5;
 
 } // namespace
 
@@ -35,6 +36,7 @@ AutoDJTransitionTimelineGeometry::AutoDJTransitionTimelineGeometry(double fromTr
           m_fadeBegin(fadeBegin),
           m_fadeEnd(fadeEnd),
           m_toTrackOffset(fadeBegin - start),
+          m_fullRange(fullRange(fromTrackDuration, toTrackDuration, fadeBegin, start)),
           m_visibleRange(visibleRange),
           m_size(size),
           m_pixelsPerSecond(0.0) {
@@ -91,8 +93,33 @@ AutoDJTransitionTimelineGeometry::Handle AutoDJTransitionTimelineGeometry::handl
     return Handle::None;
 }
 
+AutoDJTransitionTimelineGeometry::Range AutoDJTransitionTimelineGeometry::zoomed(
+        double factor, double x) const {
+    const double fullLength = m_fullRange.end - m_fullRange.begin;
+    const double length = std::clamp((m_visibleRange.end - m_visibleRange.begin) / factor,
+            std::min(kMinimumVisibleSeconds, fullLength),
+            fullLength);
+    // Keep the second at x in place.
+    const double ratio = m_size.width() > 0.0 ? x / m_size.width() : 0.0;
+    return withinFullRange(fromTrackSecond(x) - ratio * length, length);
+}
+
+AutoDJTransitionTimelineGeometry::Range AutoDJTransitionTimelineGeometry::scrolled(
+        double dx) const {
+    return withinFullRange(fromTrackSecond(dx), m_visibleRange.end - m_visibleRange.begin);
+}
+
 double AutoDJTransitionTimelineGeometry::laneHeight() const {
     return (m_size.height() - kLaneSpacing) / 2.0;
+}
+
+AutoDJTransitionTimelineGeometry::Range AutoDJTransitionTimelineGeometry::withinFullRange(
+        double begin, double length) const {
+    if (length >= m_fullRange.end - m_fullRange.begin) {
+        return m_fullRange;
+    }
+    begin = std::clamp(begin, m_fullRange.begin, m_fullRange.end - length);
+    return Range{begin, begin + length};
 }
 
 } // namespace mixxx

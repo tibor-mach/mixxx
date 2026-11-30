@@ -52,15 +52,22 @@ class AutoDJTransitionTimelineGeometry {
     /// The fade edges extend over both lanes, the fade itself is dragged in
     /// the lane of the from track.
     Handle handleAt(const QPointF& point) const;
+    /// Returns the visible range magnified by the given factor around x,
+    /// within the full range.
+    Range zoomed(double factor, double x) const;
+    /// Returns the visible range moved by dx pixels, within the full range.
+    Range scrolled(double dx) const;
 
   private:
     double laneHeight() const;
+    Range withinFullRange(double begin, double length) const;
 
     double m_fromTrackDuration;
     double m_toTrackDuration;
     double m_fadeBegin;
     double m_fadeEnd;
     double m_toTrackOffset;
+    Range m_fullRange;
     Range m_visibleRange;
     QSizeF m_size;
     double m_pixelsPerSecond;

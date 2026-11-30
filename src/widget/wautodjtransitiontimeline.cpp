@@ -2,10 +2,13 @@
 
 #include <QMouseEvent>
 #include <QPainter>
+#include <QWheelEvent>
+#include <cmath>
 
 #include "control/controlproxy.h"
 #include "library/overviewcache.h"
 #include "moc_wautodjtransitiontimeline.cpp"
+#include "track/beats.h"
 #include "track/track.h"
 #include "util/painterscope.h"
 #include "widget/autodjtransitionsnapping.h"
@@ -16,7 +19,12 @@ namespace {
 constexpr QSize kOverviewSize(1920, 128);
 constexpr int kTextMargin = 4;
 constexpr int kFadeAlpha = 80;
+constexpr double kMinimumBeatDistance = 6;
+constexpr double kDeltasPerStep = QWheelEvent::DefaultDeltasPerStep;
+constexpr double kZoomFactorPerStep = 1.25;
+constexpr double kScrolledWidthPerStep = 0.125;
 const QColor kLaneColor(32, 32, 32);
+const QColor kBeatColor(255, 255, 255, 60);
 const QColor kNotPlayedColor(0, 0, 0, 160);
 const QColor kTextColor(Qt::white);
 
@@ -62,7 +70,10 @@ WAutoDJTransitionTimeline::WAutoDJTransitionTimeline(QWidget* pParent)
     setToolTip(tr("Drag the fade or its edges to move or resize it, and the lower "
                   "track to change where it starts.") +
             QChar('\n') +
-            tr("Positions snap to the beats, hold Shift to move them freely."));
+            tr("Positions snap to the beats, hold Shift to move them freely.") +
+            QChar('\n') +
+            tr("Scroll to zoom, Shift+scroll to move along, double-click to show "
+               "both tracks."));
 }
 
 void WAutoDJTransitionTimeline::setSignalColors(const WaveformSignalColors& signalColors) {
@@ -75,6 +86,9 @@ void WAutoDJTransitionTimeline::setTransition(const TrackPointer& pFromTrack,
         double fadeBegin,
         double fadeEnd,
         double start) {
+    if (pFromTrack != m_pFromTrack || pToTrack != m_pToTrack) {
+        m_zoomedRange.reset();
+    }
     m_pFromTrack = pFromTrack;
     m_pToTrack = pToTrack;
     m_fadeBegin = fadeBegin;
@@ -131,7 +145,7 @@ void WAutoDJTransitionTimeline::mousePressEvent(QMouseEvent* pEvent) {
     // Keep the view while dragging, even if the tracks no longer fit.
     m_drag = Drag{handle,
             pEvent->position().x(),
-            fullRange(),
+            m_zoomedRange.value_or(fullRange()),
             m_fadeBegin,
             m_fadeEnd,
             m_start};
@@ -187,6 +201,32 @@ void WAutoDJTransitionTimeline::mouseReleaseEvent(QMouseEvent* pEvent) {
     }
 }
 
+void WAutoDJTransitionTimeline::mouseDoubleClickEvent(QMouseEvent*) {
+    m_zoomedRange.reset();
+    update();
+}
+
+void WAutoDJTransitionTimeline::wheelEvent(QWheelEvent* pEvent) {
+    if (!m_pFromTrack || !m_pToTrack || m_drag) {
+        return;
+    }
+    const Geometry geometry = timelineGeometry();
+    const QPointF steps = QPointF(pEvent->angleDelta()) / kDeltasPerStep;
+    Geometry::Range range;
+    if (steps.x() != 0.0 || pEvent->modifiers().testFlag(Qt::ShiftModifier)) {
+        const double scrolledSteps = steps.x() != 0.0 ? steps.x() : steps.y();
+        range = geometry.scrolled(-scrolledSteps * kScrolledWidthPerStep * width());
+    } else {
+        range = geometry.zoomed(std::pow(kZoomFactorPerStep, steps.y()), pEvent->position().x());
+    }
+    if (range == fullRange()) {
+        m_zoomedRange.reset();
+    } else {
+        m_zoomedRange = range;
+    }
+    update();
+}
+
 void WAutoDJTransitionTimeline::keyPressEvent(QKeyEvent* pEvent) {
     if (m_drag && pEvent->key() == Qt::Key_Escape) {
         m_drag.reset();
@@ -205,7 +245,7 @@ mixxx::AutoDJTransitionTimelineGeometry::Range WAutoDJTransitionTimeline::fullRa
 
 mixxx::AutoDJTransitionTimelineGeometry WAutoDJTransitionTimeline::timelineGeometry() const {
     const Geometry::Range visibleRange =
-            m_drag ? m_drag->visibleRange : fullRange();
+            m_drag ? m_drag->visibleRange : m_zoomedRange.value_or(fullRange());
     // One pixel less, so that lines at both ends are visible.
     return Geometry(m_pFromTrack->getDuration(),
             m_pToTrack->getDuration(),
@@ -238,18 +278,25 @@ void WAutoDJTransitionTimeline::drawLane(QPainter* pPainter,
         pixmap = m_pCache->requestUncachedOverview(
                 type, m_signalColors, pTrack->getId(), this, kOverviewSize);
     }
-    if (!pixmap.isNull()) {
+    const QRectF visibleRect = rect.intersected(QRectF(this->rect()));
+    if (!pixmap.isNull() && !visibleRect.isEmpty()) {
+        // Scale only the visible part, which is small when zoomed in.
+        const double pixmapScale = pixmap.width() / rect.width();
+        const QRectF source((visibleRect.left() - rect.left()) * pixmapScale,
+                0.0,
+                visibleRect.width() * pixmapScale,
+                pixmap.height());
         pPainter->setRenderHint(QPainter::SmoothPixmapTransform);
-        pPainter->drawPixmap(rect, pixmap, pixmap.rect());
+        pPainter->drawPixmap(visibleRect, pixmap, source);
     }
+    drawBeats(pPainter, rect, visibleRect, pTrack);
 
     pPainter->fillRect(QRectF(rect.topLeft(), QPointF(playedBeginX, rect.bottom())),
             kNotPlayedColor);
     pPainter->fillRect(QRectF(QPointF(playedEndX, rect.top()), rect.bottomRight()),
             kNotPlayedColor);
 
-    const QRectF textRect = rect.intersected(QRectF(this->rect()))
-                                    .adjusted(kTextMargin, 0, -kTextMargin, 0);
+    const QRectF textRect = visibleRect.adjusted(kTextMargin, 0, -kTextMargin, 0);
     pPainter->setPen(kTextColor);
     pPainter->drawText(textRect,
             Qt::AlignLeft | Qt::AlignTop,
@@ -261,6 +308,31 @@ void WAutoDJTransitionTimeline::drawLane(QPainter* pPainter,
                 Qt::AlignCenter | Qt::TextWordWrap,
                 tr("Waveform not loaded yet. It appears once the track is "
                    "analyzed, e.g. when it is loaded to a deck."));
+    }
+}
+
+void WAutoDJTransitionTimeline::drawBeats(QPainter* pPainter,
+        const QRectF& rect,
+        const QRectF& visibleRect,
+        const TrackPointer& pTrack) const {
+    const mixxx::BeatsPointer pBeats = pTrack->getBeats();
+    const double duration = pTrack->getDuration();
+    if (!pBeats || duration <= 0.0 || visibleRect.isEmpty()) {
+        return;
+    }
+    const double pixelsPerFrame = rect.width() / (duration * pBeats->getSampleRate());
+    auto it = pBeats->iteratorFrom(
+            mixxx::audio::FramePos((visibleRect.left() - rect.left()) / pixelsPerFrame));
+    // Beats too close to each other would only darken the lane.
+    if (it == pBeats->cend() || (*(it + 1) - *it) * pixelsPerFrame < kMinimumBeatDistance) {
+        return;
+    }
+    const mixxx::audio::FramePos endPosition((visibleRect.right() - rect.left()) / pixelsPerFrame);
+    PainterScope painterScope(pPainter);
+    pPainter->setPen(kBeatColor);
+    for (; it != pBeats->cend() && *it <= endPosition; ++it) {
+        const double x = rect.left() + it->value() * pixelsPerFrame;
+        pPainter->drawLine(QLineF(x, rect.top(), x, rect.bottom()));
     }
 }
 

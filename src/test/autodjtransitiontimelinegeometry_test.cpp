@@ -106,3 +106,29 @@ TEST(AutoDJTransitionTimelineGeometryTest, HandleAtShortFade) {
     EXPECT_EQ(Handle::FadeEnd, noFade.handleAt(QPointF(300, 10)));
     EXPECT_EQ(Handle::FadeEnd, noFade.handleAt(QPointF(301, 10)));
 }
+
+TEST(AutoDJTransitionTimelineGeometryTest, Zoomed) {
+    // The axis spans 0..140 s.
+    const auto geometry = showingBothTracks(100, 100, 60, 80, 20, 700);
+    // The second under the cursor stays in place.
+    EXPECT_EQ((Range{35, 105}), geometry.zoomed(2, 350));
+    EXPECT_EQ((Range{0, 70}), geometry.zoomed(2, 0));
+    EXPECT_EQ((Range{70, 140}), geometry.zoomed(2, 700));
+    EXPECT_EQ((Range{67.5, 72.5}), geometry.zoomed(1000, 350));
+    EXPECT_EQ((Range{0, 140}), geometry.zoomed(0.5, 350));
+
+    const AutoDJTransitionTimelineGeometry zoomedIn(
+            100, 100, 60, 80, 20, Range{100, 140}, QSizeF(700, kHeight));
+    EXPECT_EQ((Range{0, 140}), zoomedIn.zoomed(0.25, 0));
+    // The range moves back into the axis.
+    EXPECT_EQ((Range{60, 140}), zoomedIn.zoomed(0.5, 0));
+}
+
+TEST(AutoDJTransitionTimelineGeometryTest, Scrolled) {
+    const AutoDJTransitionTimelineGeometry geometry(
+            100, 100, 60, 80, 20, Range{35, 105}, QSizeF(700, kHeight));
+    EXPECT_EQ((Range{45, 115}), geometry.scrolled(100));
+    EXPECT_EQ((Range{25, 95}), geometry.scrolled(-100));
+    EXPECT_EQ((Range{70, 140}), geometry.scrolled(1000));
+    EXPECT_EQ((Range{0, 70}), geometry.scrolled(-1000));
+}
