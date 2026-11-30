@@ -105,17 +105,17 @@
         </widget>
        </item>
        <item row="3" column="0">
-        <widget class="QLabel" name="labelFadeEnd">
+        <widget class="QLabel" name="labelFadeLength">
          <property name="text">
-          <string>Fade &amp;end in the from track:</string>
+          <string>Fade &amp;length:</string>
          </property>
          <property name="buddy">
-          <cstring>spinBoxFadeEnd</cstring>
+          <cstring>spinBoxFadeLength</cstring>
          </property>
         </widget>
        </item>
        <item row="3" column="1">
-        <widget class="TimeSpinBox" name="spinBoxFadeEnd">
+        <widget class="TimeSpinBox" name="spinBoxFadeLength">
          <property name="keyboardTracking">
           <bool>false</bool>
          </property>
@@ -139,17 +139,17 @@
         </widget>
        </item>
        <item row="5" column="0">
-        <widget class="QLabel" name="labelFadeLength">
+        <widget class="QLabel" name="labelFadeEnd">
          <property name="text">
-          <string>Fade length:</string>
+          <string>Fade end in the from track:</string>
          </property>
          <property name="buddy">
-          <cstring>spinBoxFadeLength</cstring>
+          <cstring>spinBoxFadeEnd</cstring>
          </property>
         </widget>
        </item>
        <item row="5" column="1">
-        <widget class="TimeSpinBox" name="spinBoxFadeLength">
+        <widget class="TimeSpinBox" name="spinBoxFadeEnd">
          <property name="readOnly">
           <bool>true</bool>
          </property>
