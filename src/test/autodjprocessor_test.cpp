@@ -2773,6 +2773,75 @@ TEST_F(AutoDJTransitionEditorModelTest, ResetToAutomatic) {
                     pFirstTrack->getId(), pSecondTrack->getId()));
 }
 
+TEST_F(AutoDJTransitionEditorModelTest, SetFadeBeginKeepingEnd) {
+    TrackPointer pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pSecondTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFirstTrack && pSecondTrack);
+    saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(pFirstTrack->getId());
+    pAutoDJTableModel->appendTrack(pSecondTrack->getId());
+
+    // The second track keeps playing from 30 s before the fade begin.
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeBeginKeepingEndSecondRole, 50));
+    expectTransitionAt(0, 50, 80, 20);
+    EXPECT_DOUBLE_EQ(50,
+            dataAt(0, AutoDJTransitionEditorModel::FadeBeginKeepingEndSecondRole).toDouble());
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeBeginKeepingEndSecondRole, 70));
+    expectTransitionAt(0, 70, 80, 40);
+    // The fade begins neither before the second track nor after its end.
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeBeginKeepingEndSecondRole, 0));
+    expectTransitionAt(0, 30, 80, 0);
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeBeginKeepingEndSecondRole, 1000));
+    expectTransitionAt(0, 80, 80, 50);
+}
+
+TEST_F(AutoDJTransitionEditorModelTest, DeferSaving) {
+    TrackPointer pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pSecondTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFirstTrack && pSecondTrack);
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(pFirstTrack->getId());
+    pAutoDJTableModel->appendTrack(pSecondTrack->getId());
+    const auto storedTransition = [&]() {
+        return internalCollection()->getAutoDJTransitionDAO().getTransition(
+                pFirstTrack->getId(), pSecondTrack->getId());
+    };
+
+    // The row shows the edits, which are neither stored nor used by Auto DJ.
+    const double queueDuration = pProcessor->getQueueDuration().toDoubleSeconds();
+    model.deferSaving();
+    QSignalSpy dataChangedSpy(&model, &QAbstractItemModel::dataChanged);
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeBeginSecondRole, 50));
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::StartSecondRole, 40));
+    EXPECT_EQ(2, dataChangedSpy.count());
+    expectTransitionAt(0, 50, 60, 40);
+    EXPECT_TRUE(dataAt(0, AutoDJTransitionEditorModel::IsCustomRole).toBool());
+    EXPECT_EQ(std::nullopt, storedTransition());
+    EXPECT_DOUBLE_EQ(queueDuration, pProcessor->getQueueDuration().toDoubleSeconds());
+
+    EXPECT_TRUE(model.submit());
+    ASSERT_TRUE(storedTransition());
+    EXPECT_DOUBLE_EQ(50 * pFirstTrack->getSampleRate(),
+            storedTransition()->fadeBeginPosition.value());
+    EXPECT_DOUBLE_EQ(40 * pSecondTrack->getSampleRate(), storedTransition()->startPosition.value());
+    EXPECT_DOUBLE_EQ(110.0, pProcessor->getQueueDuration().toDoubleSeconds());
+    // Afterwards, edits are stored at once again.
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::StartSecondRole, 30));
+    EXPECT_DOUBLE_EQ(30 * pSecondTrack->getSampleRate(), storedTransition()->startPosition.value());
+
+    model.deferSaving();
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::StartSecondRole, 10));
+    expectTransitionAt(0, 50, 60, 10);
+    dataChangedSpy.clear();
+    model.revert();
+    EXPECT_FALSE(dataChangedSpy.isEmpty());
+    expectTransitionAt(0, 50, 60, 30);
+    EXPECT_DOUBLE_EQ(30 * pSecondTrack->getSampleRate(), storedTransition()->startPosition.value());
+    EXPECT_TRUE(model.submit());
+    EXPECT_DOUBLE_EQ(30 * pSecondTrack->getSampleRate(), storedTransition()->startPosition.value());
+}
+
 TEST_F(AutoDJTransitionEditorModelTest, TransitionModeChange) {
     TrackPointer pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
     TrackPointer pSecondTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);

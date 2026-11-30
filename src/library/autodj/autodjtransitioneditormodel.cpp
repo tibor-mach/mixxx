@@ -1,6 +1,7 @@
 #include "library/autodj/autodjtransitioneditormodel.h"
 
 #include <algorithm>
+#include <utility>
 
 #include "library/autodj/autodjprocessor.h"
 #include "library/autodj/track/trackattributes.h"
@@ -18,6 +19,7 @@ const QHash<int, QByteArray> kRoleNames = {
         {AutoDJTransitionEditorModel::FadeEndSecondRole, "fadeEndSecond"},
         {AutoDJTransitionEditorModel::FadeLengthSecondRole, "fadeLengthSecond"},
         {AutoDJTransitionEditorModel::StartSecondRole, "startSecond"},
+        {AutoDJTransitionEditorModel::FadeBeginKeepingEndSecondRole, "fadeBeginKeepingEndSecond"},
         {AutoDJTransitionEditorModel::IsCustomRole, "isCustom"},
         {AutoDJTransitionEditorModel::IsCurrentRole, "isCurrent"},
 };
@@ -87,6 +89,15 @@ AutoDJTransition editedTransition(const AutoDJTransition& transition,
                 0.0,
                 std::max(0.0, latestStart - (fadeEnd - fadeBegin) * toFramesPerFromFrame));
         break;
+    case AutoDJTransitionEditorModel::FadeBeginKeepingEndSecondRole: {
+        // The to track keeps playing until the same position after the fade.
+        const double toTrackOffset = fadeBegin - start / toFramesPerFromFrame;
+        fadeBegin = std::clamp(second * pFromTrack->getSampleRate(),
+                std::max(0.0, toTrackOffset),
+                fadeEnd);
+        start = (fadeBegin - toTrackOffset) * toFramesPerFromFrame;
+        break;
+    }
     default:
         DEBUG_ASSERT(!"unexpected role");
     }
@@ -105,7 +116,8 @@ AutoDJTransitionEditorModel::AutoDJTransitionEditorModel(QObject* pParent,
         : QAbstractListModel(pParent),
           m_pAutoDJProcessor(pAutoDJProcessor),
           m_pTrackCollection(pTrackCollection),
-          m_rows(currentRows()) {
+          m_rows(currentRows()),
+          m_savingDeferred(false) {
     // Auto DJ recalculates the queue duration whenever an input of the
     // transitions changes: the queue, the transition mode or time, a track or
     // a custom transition.
@@ -145,12 +157,13 @@ QVariant AutoDJTransitionEditorModel::data(const QModelIndex& index, int role) c
     case FadeBeginSecondRole:
     case FadeEndSecondRole:
     case FadeLengthSecondRole:
-    case StartSecondRole: {
+    case StartSecondRole:
+    case FadeBeginKeepingEndSecondRole: {
         const std::optional<AutoDJTransition> transition = effectiveTransition(row);
         if (!transition) {
             return QVariant();
         }
-        if (role == FadeBeginSecondRole) {
+        if (role == FadeBeginSecondRole || role == FadeBeginKeepingEndSecondRole) {
             return positionToSecond(transition->fadeBeginPosition, row.pFromTrack);
         }
         if (role == FadeEndSecondRole) {
@@ -175,7 +188,8 @@ bool AutoDJTransitionEditorModel::setData(
         const QModelIndex& index, const QVariant& value, int role) {
     if (index.row() < 0 || index.row() >= m_rows.size() ||
             (role != FadeBeginSecondRole && role != FadeEndSecondRole &&
-                    role != FadeLengthSecondRole && role != StartSecondRole)) {
+                    role != FadeLengthSecondRole && role != StartSecondRole &&
+                    role != FadeBeginKeepingEndSecondRole)) {
         return false;
     }
     bool ok = false;
@@ -191,13 +205,37 @@ bool AutoDJTransitionEditorModel::setData(
     if (!transition) {
         return false;
     }
+    const AutoDJTransition edited =
+            editedTransition(*transition, row.pFromTrack, row.pToTrack, role, second);
+    if (m_savingDeferred) {
+        m_unsavedTransition = edited;
+        emit dataChanged(this->index(0), this->index(rowCount() - 1));
+        return true;
+    }
     // Auto DJ notifies about the change, see slotUpdateTransitions().
-    return m_pTrackCollection->saveAutoDJTransition(editedTransition(
-            *transition, row.pFromTrack, row.pToTrack, role, second));
+    return m_pTrackCollection->saveAutoDJTransition(edited);
 }
 
 QHash<int, QByteArray> AutoDJTransitionEditorModel::roleNames() const {
     return kRoleNames;
+}
+
+void AutoDJTransitionEditorModel::deferSaving() {
+    m_savingDeferred = true;
+}
+
+bool AutoDJTransitionEditorModel::submit() {
+    m_savingDeferred = false;
+    const std::optional<AutoDJTransition> transition =
+            std::exchange(m_unsavedTransition, std::nullopt);
+    return !transition || m_pTrackCollection->saveAutoDJTransition(*transition);
+}
+
+void AutoDJTransitionEditorModel::revert() {
+    m_savingDeferred = false;
+    if (std::exchange(m_unsavedTransition, std::nullopt)) {
+        slotUpdateTransitions();
+    }
 }
 
 bool AutoDJTransitionEditorModel::resetToAutomatic(int row) {
@@ -279,6 +317,10 @@ std::optional<AutoDJTransition> AutoDJTransitionEditorModel::customTransition(
             !row.pFromTrack->getSampleRate().isValid() ||
             !row.pToTrack->getSampleRate().isValid()) {
         return std::nullopt;
+    }
+    if (m_unsavedTransition && m_unsavedTransition->fromTrackId == row.pFromTrack->getId() &&
+            m_unsavedTransition->toTrackId == row.pToTrack->getId()) {
+        return m_unsavedTransition;
     }
     const std::optional<AutoDJTransition> transition =
             m_pTrackCollection->getAutoDJTransitionDAO().getTransition(
