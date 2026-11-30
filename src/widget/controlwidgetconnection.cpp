@@ -40,11 +40,7 @@ ControlWidgetConnection::ControlWidgetConnection(
           m_pWidget(pBaseWidget),
           m_pControl(make_parented<ControlProxy>(key, this, ControlFlag::NoAssertIfMissing)),
           m_pValueTransformer(std::move(pTransformer)) {
-    // A change from another thread is delivered queued and may arrive after the
-    // control has been set again on this thread, so always pass the current value.
-    m_pControl->connectValueChanged(this, [this] {
-        slotControlValueChanged(m_pControl->get());
-    });
+    m_pControl->connectValueChanged(this, &ControlWidgetConnection::slotControlValueChanged);
 }
 
 ControlWidgetConnection::~ControlWidgetConnection() = default;
@@ -86,7 +82,7 @@ ControlParameterWidgetConnection::ControlParameterWidgetConnection(
 ControlParameterWidgetConnection::~ControlParameterWidgetConnection() = default;
 
 void ControlParameterWidgetConnection::Init() {
-    slotControlValueChanged(m_pControl->get());
+    slotControlValueChanged();
 }
 
 QString ControlParameterWidgetConnection::toDebugString() const {
@@ -99,8 +95,9 @@ QString ControlParameterWidgetConnection::toDebugString() const {
                  emitOptionToString(m_emitOption));
 }
 
-void ControlParameterWidgetConnection::slotControlValueChanged(double value) {
+void ControlParameterWidgetConnection::slotControlValueChanged() {
     if (m_directionOption & DIR_TO_WIDGET) {
+        const double value = m_pControl->get();
         const double parameter = getControlParameterForValue(value);
         m_pWidget->onConnectedControlChanged(parameter, value);
     }
@@ -139,7 +136,7 @@ ControlWidgetPropertyConnection::ControlWidgetPropertyConnection(
           m_propertyName(propertyName),
           m_property(propertyFromWidget(pBaseWidget->toQWidget(), propertyName)) {
     // Initial update to synchronize the property in all the sub widgets
-    slotControlValueChanged(m_pControl->get());
+    slotControlValueChanged();
 }
 
 ControlWidgetPropertyConnection::~ControlWidgetPropertyConnection() = default;
@@ -154,8 +151,8 @@ QString ControlWidgetPropertyConnection::toDebugString() const {
                     m_property.read(m_pWidget->toQWidget()).toString());
 }
 
-void ControlWidgetPropertyConnection::slotControlValueChanged(double v) {
-    const double parameter = getControlParameterForValue(v);
+void ControlWidgetPropertyConnection::slotControlValueChanged() {
+    const double parameter = getControlParameterForValue(m_pControl->get());
     QVariant vParameter;
     if (m_property.metaType().id() == QMetaType::Bool) {
         vParameter = (parameter > 0);
