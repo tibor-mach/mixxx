@@ -16,6 +16,7 @@
 #include "library/autodj/autodjtransitioneditormodel.h"
 #include "library/autodj/dlgautodjtransitions.h"
 #include "library/dao/trackschema.h"
+#include "library/overviewcache.h"
 #include "library/playlisttablemodel.h"
 #include "mixer/basetrackplayer.h"
 #include "mixer/playerinfo.h"
@@ -24,6 +25,7 @@
 #include "test/librarytest.h"
 #include "track/track.h"
 #include "util/fpclassify.h"
+#include "waveform/renderers/waveformsignalcolors.h"
 
 using ::testing::_;
 using ::testing::Return;
@@ -2777,7 +2779,21 @@ TEST_F(AutoDJTransitionEditorModelTest, TransitionModeChange) {
 }
 
 // The dialog binds to the editor model, so its tests share that fixture.
-class DlgAutoDJTransitionsTest : public AutoDJTransitionEditorModelTest {};
+class DlgAutoDJTransitionsTest : public AutoDJTransitionEditorModelTest {
+  protected:
+    // The timeline needs what Mixxx creates at startup.
+    DlgAutoDJTransitionsTest()
+            : overviewType(ConfigKey(QStringLiteral("[Waveform]"),
+                      QStringLiteral("WaveformOverviewType"))) {
+        OverviewCache::createInstance(config(), dbConnectionPooler());
+    }
+
+    ~DlgAutoDJTransitionsTest() override {
+        OverviewCache::destroy();
+    }
+
+    ControlPushButton overviewType;
+};
 
 TEST_F(DlgAutoDJTransitionsTest, KeepSelectedPairDuringFade) {
     TrackPointer pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
@@ -2789,7 +2805,8 @@ TEST_F(DlgAutoDJTransitionsTest, KeepSelectedPairDuringFade) {
     pProcessor->getTableModel()->appendTrack(pFirstTrack->getId());
     pProcessor->getTableModel()->appendTrack(pSecondTrack->getId());
 
-    DlgAutoDJTransitions dialog(nullptr, pProcessor.data(), internalCollection());
+    DlgAutoDJTransitions dialog(
+            nullptr, pProcessor.data(), internalCollection(), WaveformSignalColors());
     QAbstractItemModel* pModel = dialog.listViewTransitions->model();
     ASSERT_EQ(3, pModel->rowCount());
     dialog.listViewTransitions->setCurrentIndex(pModel->index(1, 0));
@@ -2831,7 +2848,8 @@ TEST_F(DlgAutoDJTransitionsTest, EnterStoresTypedTime) {
     pAutoDJTableModel->appendTrack(pFirstTrack->getId());
     pAutoDJTableModel->appendTrack(pSecondTrack->getId());
 
-    DlgAutoDJTransitions dialog(nullptr, pProcessor.data(), internalCollection());
+    DlgAutoDJTransitions dialog(
+            nullptr, pProcessor.data(), internalCollection(), WaveformSignalColors());
     dialog.show();
     QLineEdit* pLineEdit = dialog.spinBoxStart->findChild<QLineEdit*>();
     ASSERT_TRUE(pLineEdit);

@@ -9,6 +9,7 @@
 #include "library/libraryview.h"
 #include "preferences/usersettings.h"
 #include "track/track_decl.h"
+#include "waveform/renderers/waveformsignalcolors.h"
 
 class DlgAutoDJTransitions;
 class PlaylistTableModel;
@@ -78,6 +79,7 @@ class DlgAutoDJ : public QWidget, public Ui::DlgAutoDJ, public LibraryView {
     TrackCollection* const m_pTrackCollection;
     WTrackTableView* const m_pTrackTableView;
     const bool m_bShowButtonText;
+    const WaveformSignalColors m_overviewSignalColors;
 
     PlaylistTableModel* m_pAutoDJTableModel;
     QPointer<DlgAutoDJTransitions> m_pTransitionsDialog;

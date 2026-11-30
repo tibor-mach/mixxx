@@ -1819,6 +1819,7 @@ add_library(
   src/widget/paintable.cpp
   src/widget/timespinbox.cpp
   src/widget/wanalysislibrarytableview.cpp
+  src/widget/wautodjtransitiontimeline.cpp
   src/widget/wbasewidget.cpp
   src/widget/wbattery.cpp
   src/widget/wbeatspinbox.cpp
@@ -2931,6 +2932,7 @@ if(BUILD_TESTING)
     src/test/autodjprocessor_test.cpp
     src/test/autodjtransition_test.cpp
     src/test/autodjtransitiondao_test.cpp
+    src/test/autodjtransitiontimelinegeometry_test.cpp
     src/test/basetrackcache_test.cpp
     src/test/beatgridtest.cpp
     src/test/beatmaptest.cpp
