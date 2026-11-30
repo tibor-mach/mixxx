@@ -16,6 +16,7 @@ const QHash<int, QByteArray> kRoleNames = {
         {AutoDJTransitionEditorModel::ToTrackRole, "toTrack"},
         {AutoDJTransitionEditorModel::FadeBeginSecondRole, "fadeBeginSecond"},
         {AutoDJTransitionEditorModel::FadeEndSecondRole, "fadeEndSecond"},
+        {AutoDJTransitionEditorModel::FadeLengthSecondRole, "fadeLengthSecond"},
         {AutoDJTransitionEditorModel::StartSecondRole, "startSecond"},
         {AutoDJTransitionEditorModel::IsCustomRole, "isCustom"},
         {AutoDJTransitionEditorModel::IsCurrentRole, "isCurrent"},
@@ -64,14 +65,23 @@ AutoDJTransition editedTransition(const AutoDJTransition& transition,
     const double earliestFadeBegin = std::max(0.0, fadeEnd - maxFadeLength);
     double fadeBegin = std::clamp(transition.fadeBeginPosition.value(), earliestFadeBegin, fadeEnd);
     switch (role) {
-    case AutoDJTransitionEditorModel::FadeBeginSecondRole:
-        fadeBegin = std::clamp(second * pFromTrack->getSampleRate(), earliestFadeBegin, fadeEnd);
+    case AutoDJTransitionEditorModel::FadeBeginSecondRole: {
+        const double fadeLength = fadeEnd - fadeBegin;
+        fadeBegin = std::clamp(second * pFromTrack->getSampleRate(),
+                0.0,
+                fromTrackEnd - fadeLength);
+        fadeEnd = std::min(fadeBegin + fadeLength, fromTrackEnd);
         break;
+    }
     case AutoDJTransitionEditorModel::FadeEndSecondRole:
-        fadeEnd = std::clamp(second * pFromTrack->getSampleRate(),
+    case AutoDJTransitionEditorModel::FadeLengthSecondRole: {
+        const double position = second * pFromTrack->getSampleRate() +
+                (role == AutoDJTransitionEditorModel::FadeLengthSecondRole ? fadeBegin : 0.0);
+        fadeEnd = std::clamp(position,
                 fadeBegin,
                 std::min(fromTrackEnd, fadeBegin + maxFadeLength));
         break;
+    }
     case AutoDJTransitionEditorModel::StartSecondRole:
         start = std::clamp(second * pToTrack->getSampleRate(),
                 0.0,
@@ -134,6 +144,7 @@ QVariant AutoDJTransitionEditorModel::data(const QModelIndex& index, int role) c
         return QVariant::fromValue(row.pToTrack);
     case FadeBeginSecondRole:
     case FadeEndSecondRole:
+    case FadeLengthSecondRole:
     case StartSecondRole: {
         const std::optional<AutoDJTransition> transition = effectiveTransition(row);
         if (!transition) {
@@ -144,6 +155,10 @@ QVariant AutoDJTransitionEditorModel::data(const QModelIndex& index, int role) c
         }
         if (role == FadeEndSecondRole) {
             return positionToSecond(transition->fadeEndPosition, row.pFromTrack);
+        }
+        if (role == FadeLengthSecondRole) {
+            return positionToSecond(transition->fadeEndPosition, row.pFromTrack) -
+                    positionToSecond(transition->fadeBeginPosition, row.pFromTrack);
         }
         return positionToSecond(transition->startPosition, row.pToTrack);
     }
@@ -160,7 +175,7 @@ bool AutoDJTransitionEditorModel::setData(
         const QModelIndex& index, const QVariant& value, int role) {
     if (index.row() < 0 || index.row() >= m_rows.size() ||
             (role != FadeBeginSecondRole && role != FadeEndSecondRole &&
-                    role != StartSecondRole)) {
+                    role != FadeLengthSecondRole && role != StartSecondRole)) {
         return false;
     }
     bool ok = false;

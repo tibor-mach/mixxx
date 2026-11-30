@@ -20,13 +20,15 @@ void setTime(QDoubleSpinBox* pSpinBox, double second, double maximum) {
 
 DlgAutoDJTransitions::DlgAutoDJTransitions(QWidget* pParent,
         AutoDJProcessor* pAutoDJProcessor,
-        TrackCollection* pTrackCollection)
+        TrackCollection* pTrackCollection,
+        const WaveformSignalColors& signalColors)
         : QDialog(pParent),
           m_pAutoDJProcessor(pAutoDJProcessor),
           m_pModel(make_parented<AutoDJTransitionEditorModel>(
                   this, pAutoDJProcessor, pTrackCollection)),
           m_followCurrentIndex(true) {
     setupUi(this);
+    transitionTimeline->setSignalColors(signalColors);
 
     // Qt moves the current index off removed rows, e.g. when the rows around
     // a fade are replaced. The form stays on the selected pair instead. This
@@ -60,8 +62,8 @@ DlgAutoDJTransitions::DlgAutoDJTransitions(QWidget* pParent,
     connect(spinBoxFadeBegin, &QDoubleSpinBox::valueChanged, this, [this](double second) {
         setPosition(AutoDJTransitionEditorModel::FadeBeginSecondRole, second);
     });
-    connect(spinBoxFadeEnd, &QDoubleSpinBox::valueChanged, this, [this](double second) {
-        setPosition(AutoDJTransitionEditorModel::FadeEndSecondRole, second);
+    connect(spinBoxFadeLength, &QDoubleSpinBox::valueChanged, this, [this](double second) {
+        setPosition(AutoDJTransitionEditorModel::FadeLengthSecondRole, second);
     });
     connect(spinBoxStart, &QDoubleSpinBox::valueChanged, this, [this](double second) {
         setPosition(AutoDJTransitionEditorModel::StartSecondRole, second);
@@ -103,6 +105,7 @@ void DlgAutoDJTransitions::slotUpdateForm() {
     const QModelIndex index = m_pModel->index(selectedRow());
     const QVariant fadeBegin = index.data(AutoDJTransitionEditorModel::FadeBeginSecondRole);
     const QVariant fadeEnd = index.data(AutoDJTransitionEditorModel::FadeEndSecondRole);
+    const QVariant fadeLength = index.data(AutoDJTransitionEditorModel::FadeLengthSecondRole);
     const QVariant start = index.data(AutoDJTransitionEditorModel::StartSecondRole);
     const bool editable = fadeBegin.isValid() && m_pFromTrack->getId().isValid() &&
             m_pToTrack->getId().isValid();
@@ -114,11 +117,20 @@ void DlgAutoDJTransitions::slotUpdateForm() {
     setTime(spinBoxFadeBegin, fadeBegin.toDouble(), fromTrackDuration);
     setTime(spinBoxFadeEnd, fadeEnd.toDouble(), fromTrackDuration);
     setTime(spinBoxStart, start.toDouble(), index.isValid() ? m_pToTrack->getDuration() : 0.0);
-    setTime(spinBoxFadeLength, fadeEnd.toDouble() - fadeBegin.toDouble(), fromTrackDuration);
+    setTime(spinBoxFadeLength, fadeLength.toDouble(), fromTrackDuration);
     spinBoxFadeBegin->setEnabled(editable);
-    spinBoxFadeEnd->setEnabled(editable);
+    spinBoxFadeLength->setEnabled(editable);
     spinBoxStart->setEnabled(editable);
     pushButtonReset->setEnabled(editable && isCustom);
+    if (fadeBegin.isValid()) {
+        transitionTimeline->setTransition(m_pFromTrack,
+                m_pToTrack,
+                fadeBegin.toDouble(),
+                fadeEnd.toDouble(),
+                start.toDouble());
+    } else {
+        transitionTimeline->clearTransition();
+    }
 
     QString status;
     if (editable) {

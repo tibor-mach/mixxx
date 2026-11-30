@@ -16,6 +16,7 @@
 #include "library/autodj/autodjtransitioneditormodel.h"
 #include "library/autodj/dlgautodjtransitions.h"
 #include "library/dao/trackschema.h"
+#include "library/overviewcache.h"
 #include "library/playlisttablemodel.h"
 #include "mixer/basetrackplayer.h"
 #include "mixer/playerinfo.h"
@@ -24,6 +25,7 @@
 #include "test/librarytest.h"
 #include "track/track.h"
 #include "util/fpclassify.h"
+#include "waveform/renderers/waveformsignalcolors.h"
 
 using ::testing::_;
 using ::testing::Return;
@@ -2647,11 +2649,13 @@ TEST_F(AutoDJTransitionEditorModelTest, SetPositions) {
     pAutoDJTableModel->appendTrack(pSecondTrack->getId());
 
     QSignalSpy dataChangedSpy(&model, &QAbstractItemModel::dataChanged);
+    // Moving the fade keeps its length.
     ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeBeginSecondRole, 60));
     EXPECT_FALSE(dataChangedSpy.isEmpty());
     EXPECT_TRUE(dataAt(0, AutoDJTransitionEditorModel::IsCustomRole).toBool());
-    expectTransitionAt(0, 60, 100, 0);
-    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeEndSecondRole, 80));
+    expectTransitionAt(0, 60, 70, 0);
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeLengthSecondRole, 20));
+    EXPECT_DOUBLE_EQ(20, dataAt(0, AutoDJTransitionEditorModel::FadeLengthSecondRole).toDouble());
     ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::StartSecondRole, 30));
     expectTransitionAt(0, 60, 80, 30);
 
@@ -2687,25 +2691,32 @@ TEST_F(AutoDJTransitionEditorModelTest, ClampPositions) {
     expectTransitionAt(0, 60, 80, 79.8);
     ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeEndSecondRole, 1000));
     expectTransitionAt(0, 60, 80, 79.8);
-    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeBeginSecondRole, -5));
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeLengthSecondRole, 1000));
     expectTransitionAt(0, 60, 80, 79.8);
+    // The fade moves within the first track.
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeBeginSecondRole, -5));
+    expectTransitionAt(0, 0, 20, 79.8);
     ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeBeginSecondRole, 1000));
+    expectTransitionAt(0, 80, 100, 79.8);
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeLengthSecondRole, -5));
     expectTransitionAt(0, 80, 80, 79.8);
 
     ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::StartSecondRole, -5));
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeLengthSecondRole, 1000));
+    expectTransitionAt(0, 80, 100, 0);
     ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeBeginSecondRole, -5));
-    expectTransitionAt(0, 0, 80, 0);
-    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeEndSecondRole, 1000));
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeLengthSecondRole, 1000));
     expectTransitionAt(0, 0, 99.8, 0);
-    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeBeginSecondRole, 60));
-    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeEndSecondRole, 1000));
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeLengthSecondRole, 40));
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeBeginSecondRole, 1000));
     expectTransitionAt(0, 60, 100, 0);
     // Auto DJ applies the transitions at the limits.
     EXPECT_TRUE(dataAt(0, AutoDJTransitionEditorModel::IsCustomRole).toBool());
     EXPECT_DOUBLE_EQ(160.0, pProcessor->getQueueDuration().toDoubleSeconds());
-    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeBeginSecondRole, 79.8));
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeLengthSecondRole, 20));
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeBeginSecondRole, 1000));
     ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::StartSecondRole, 1000));
-    expectTransitionAt(0, 79.8, 100, 79.6);
+    expectTransitionAt(0, 80, 100, 79.8);
     EXPECT_DOUBLE_EQ(100.2, pProcessor->getQueueDuration().toDoubleSeconds());
 }
 
@@ -2722,7 +2733,7 @@ TEST_F(AutoDJTransitionEditorModelTest, ClampAutomaticPause) {
     pProcessor->setTransitionTime(-5);
     expectTransitionAt(0, 100, 100, -5);
     ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeBeginSecondRole, 90));
-    expectTransitionAt(0, 90, 100, 0);
+    expectTransitionAt(0, 90, 90, 0);
 }
 
 TEST_F(AutoDJTransitionEditorModelTest, IgnoreUnfitCustomTransition) {
@@ -2777,7 +2788,21 @@ TEST_F(AutoDJTransitionEditorModelTest, TransitionModeChange) {
 }
 
 // The dialog binds to the editor model, so its tests share that fixture.
-class DlgAutoDJTransitionsTest : public AutoDJTransitionEditorModelTest {};
+class DlgAutoDJTransitionsTest : public AutoDJTransitionEditorModelTest {
+  protected:
+    // The timeline needs what Mixxx creates at startup.
+    DlgAutoDJTransitionsTest()
+            : overviewType(ConfigKey(QStringLiteral("[Waveform]"),
+                      QStringLiteral("WaveformOverviewType"))) {
+        OverviewCache::createInstance(config(), dbConnectionPooler());
+    }
+
+    ~DlgAutoDJTransitionsTest() override {
+        OverviewCache::destroy();
+    }
+
+    ControlPushButton overviewType;
+};
 
 TEST_F(DlgAutoDJTransitionsTest, KeepSelectedPairDuringFade) {
     TrackPointer pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
@@ -2789,7 +2814,8 @@ TEST_F(DlgAutoDJTransitionsTest, KeepSelectedPairDuringFade) {
     pProcessor->getTableModel()->appendTrack(pFirstTrack->getId());
     pProcessor->getTableModel()->appendTrack(pSecondTrack->getId());
 
-    DlgAutoDJTransitions dialog(nullptr, pProcessor.data(), internalCollection());
+    DlgAutoDJTransitions dialog(
+            nullptr, pProcessor.data(), internalCollection(), WaveformSignalColors());
     QAbstractItemModel* pModel = dialog.listViewTransitions->model();
     ASSERT_EQ(3, pModel->rowCount());
     dialog.listViewTransitions->setCurrentIndex(pModel->index(1, 0));
@@ -2831,7 +2857,8 @@ TEST_F(DlgAutoDJTransitionsTest, EnterStoresTypedTime) {
     pAutoDJTableModel->appendTrack(pFirstTrack->getId());
     pAutoDJTableModel->appendTrack(pSecondTrack->getId());
 
-    DlgAutoDJTransitions dialog(nullptr, pProcessor.data(), internalCollection());
+    DlgAutoDJTransitions dialog(
+            nullptr, pProcessor.data(), internalCollection(), WaveformSignalColors());
     dialog.show();
     QLineEdit* pLineEdit = dialog.spinBoxStart->findChild<QLineEdit*>();
     ASSERT_TRUE(pLineEdit);

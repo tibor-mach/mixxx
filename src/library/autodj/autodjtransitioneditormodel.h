@@ -22,9 +22,11 @@ class AutoDJTransitionEditorModel : public QAbstractListModel {
         FromTrackRole = Qt::UserRole + 1,
         ToTrackRole,
         /// Positions in seconds of the track at tempo 1. Setting one clamps
-        /// it, so that Auto DJ can apply the transition.
+        /// it, so that Auto DJ can apply the transition. Setting the fade
+        /// begin moves the fade, setting its end or length keeps its begin.
         FadeBeginSecondRole,
         FadeEndSecondRole,
+        FadeLengthSecondRole,
         StartSecondRole,
         IsCustomRole,
         /// The transition between the decks, which Auto DJ performs next or

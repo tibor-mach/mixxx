@@ -36,6 +36,7 @@ DlgAutoDJ::DlgAutoDJ(WLibrary* parent,
                   pLibrary,
                   parent->getTrackTableBackgroundColorOpacity())),
           m_bShowButtonText(parent->getShowButtonText()),
+          m_overviewSignalColors(parent->getOverviewSignalColors()),
           m_pAutoDJTableModel(nullptr) {
     setupUi(this);
 
@@ -294,7 +295,7 @@ void DlgAutoDJ::slotShowTransitions() {
         // A dialog of the main window doesn't keep Mixxx running when the
         // main window is closed. The main window has no skin style sheet.
         m_pTransitionsDialog = new DlgAutoDJTransitions(
-                window(), m_pAutoDJProcessor, m_pTrackCollection);
+                window(), m_pAutoDJProcessor, m_pTrackCollection, m_overviewSignalColors);
         m_pTransitionsDialog->setAttribute(Qt::WA_DeleteOnClose);
     }
     m_pTransitionsDialog->show();
