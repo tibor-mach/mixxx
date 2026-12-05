@@ -26,6 +26,7 @@
 #include "track/track.h"
 #include "util/fpclassify.h"
 #include "waveform/renderers/waveformsignalcolors.h"
+#include "widget/wautodjtransitiontimeline.h"
 
 using ::testing::_;
 using ::testing::Return;
@@ -2773,6 +2774,75 @@ TEST_F(AutoDJTransitionEditorModelTest, ResetToAutomatic) {
                     pFirstTrack->getId(), pSecondTrack->getId()));
 }
 
+TEST_F(AutoDJTransitionEditorModelTest, SetFadeBeginKeepingEnd) {
+    TrackPointer pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pSecondTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFirstTrack && pSecondTrack);
+    saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(pFirstTrack->getId());
+    pAutoDJTableModel->appendTrack(pSecondTrack->getId());
+
+    // The second track keeps playing from 30 s before the fade begin.
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeBeginKeepingEndSecondRole, 50));
+    expectTransitionAt(0, 50, 80, 20);
+    EXPECT_DOUBLE_EQ(50,
+            dataAt(0, AutoDJTransitionEditorModel::FadeBeginKeepingEndSecondRole).toDouble());
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeBeginKeepingEndSecondRole, 70));
+    expectTransitionAt(0, 70, 80, 40);
+    // The fade begins neither before the second track nor after its end.
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeBeginKeepingEndSecondRole, 0));
+    expectTransitionAt(0, 30, 80, 0);
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeBeginKeepingEndSecondRole, 1000));
+    expectTransitionAt(0, 80, 80, 50);
+}
+
+TEST_F(AutoDJTransitionEditorModelTest, DeferSaving) {
+    TrackPointer pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pSecondTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFirstTrack && pSecondTrack);
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(pFirstTrack->getId());
+    pAutoDJTableModel->appendTrack(pSecondTrack->getId());
+    const auto storedTransition = [&]() {
+        return internalCollection()->getAutoDJTransitionDAO().getTransition(
+                pFirstTrack->getId(), pSecondTrack->getId());
+    };
+
+    // The row shows the edits, which are neither stored nor used by Auto DJ.
+    const double queueDuration = pProcessor->getQueueDuration().toDoubleSeconds();
+    model.deferSaving();
+    QSignalSpy dataChangedSpy(&model, &QAbstractItemModel::dataChanged);
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeBeginSecondRole, 50));
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::StartSecondRole, 40));
+    EXPECT_EQ(2, dataChangedSpy.count());
+    expectTransitionAt(0, 50, 60, 40);
+    EXPECT_TRUE(dataAt(0, AutoDJTransitionEditorModel::IsCustomRole).toBool());
+    EXPECT_EQ(std::nullopt, storedTransition());
+    EXPECT_DOUBLE_EQ(queueDuration, pProcessor->getQueueDuration().toDoubleSeconds());
+
+    EXPECT_TRUE(model.submit());
+    ASSERT_TRUE(storedTransition());
+    EXPECT_DOUBLE_EQ(50 * pFirstTrack->getSampleRate(),
+            storedTransition()->fadeBeginPosition.value());
+    EXPECT_DOUBLE_EQ(40 * pSecondTrack->getSampleRate(), storedTransition()->startPosition.value());
+    EXPECT_DOUBLE_EQ(110.0, pProcessor->getQueueDuration().toDoubleSeconds());
+    // Afterwards, edits are stored at once again.
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::StartSecondRole, 30));
+    EXPECT_DOUBLE_EQ(30 * pSecondTrack->getSampleRate(), storedTransition()->startPosition.value());
+
+    model.deferSaving();
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::StartSecondRole, 10));
+    expectTransitionAt(0, 50, 60, 10);
+    dataChangedSpy.clear();
+    model.revert();
+    EXPECT_FALSE(dataChangedSpy.isEmpty());
+    expectTransitionAt(0, 50, 60, 30);
+    EXPECT_DOUBLE_EQ(30 * pSecondTrack->getSampleRate(), storedTransition()->startPosition.value());
+    EXPECT_TRUE(model.submit());
+    EXPECT_DOUBLE_EQ(30 * pSecondTrack->getSampleRate(), storedTransition()->startPosition.value());
+}
+
 TEST_F(AutoDJTransitionEditorModelTest, TransitionModeChange) {
     TrackPointer pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
     TrackPointer pSecondTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
@@ -2875,4 +2945,141 @@ TEST_F(DlgAutoDJTransitionsTest, EnterStoresTypedTime) {
     QTest::keyClick(pLineEdit, Qt::Key_Enter);
     expectTransitionAt(0, 60, 80, 50);
     EXPECT_TRUE(dialog.isVisible());
+}
+
+namespace {
+
+// Moves the mouse over the timeline with the left button pressed.
+void dragTimeline(WAutoDJTransitionTimeline* pTimeline,
+        const QPointF& from,
+        const QPointF& to,
+        Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+    QMouseEvent pressEvent(QEvent::MouseButtonPress,
+            from,
+            pTimeline->mapToGlobal(from),
+            Qt::LeftButton,
+            Qt::LeftButton,
+            modifiers);
+    QApplication::sendEvent(pTimeline, &pressEvent);
+    QMouseEvent moveEvent(QEvent::MouseMove,
+            to,
+            pTimeline->mapToGlobal(to),
+            Qt::NoButton,
+            Qt::LeftButton,
+            modifiers);
+    QApplication::sendEvent(pTimeline, &moveEvent);
+}
+
+void releaseTimeline(WAutoDJTransitionTimeline* pTimeline, const QPointF& point) {
+    QMouseEvent releaseEvent(QEvent::MouseButtonRelease,
+            point,
+            pTimeline->mapToGlobal(point),
+            Qt::LeftButton,
+            Qt::NoButton,
+            Qt::NoModifier);
+    QApplication::sendEvent(pTimeline, &releaseEvent);
+}
+
+} // namespace
+
+// The timeline is 1301 pixels wide, so that the axis of the tracks below
+// spans 1300 pixels. The from track fills the upper half, the to track the
+// lower one. During a drag, the dialog shows the unsaved transition.
+TEST_F(DlgAutoDJTransitionsTest, DragTimeline) {
+    TrackPointer pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pSecondTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFirstTrack && pSecondTrack);
+    saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(pFirstTrack->getId());
+    pAutoDJTableModel->appendTrack(pSecondTrack->getId());
+    const auto storedStart = [&]() {
+        return internalCollection()
+                       ->getAutoDJTransitionDAO()
+                       .getTransition(pFirstTrack->getId(), pSecondTrack->getId())
+                       ->startPosition.value() /
+                pSecondTrack->getSampleRate();
+    };
+
+    DlgAutoDJTransitions dialog(
+            nullptr, pProcessor.data(), internalCollection(), WaveformSignalColors());
+    WAutoDJTransitionTimeline* pTimeline = dialog.transitionTimeline;
+    pTimeline->resize(1301, 120);
+
+    // The axis spans 0..130 s, 10 pixels per second. Dragging the to track
+    // 10 s to the left starts it 10 s later. It is stored on release.
+    dragTimeline(pTimeline, QPointF(900, 80), QPointF(800, 80));
+    EXPECT_DOUBLE_EQ(40, dialog.spinBoxStart->value());
+    EXPECT_DOUBLE_EQ(30, storedStart());
+    releaseTimeline(pTimeline, QPointF(800, 80));
+    expectTransitionAt(0, 60, 80, 40);
+
+    // Now the axis spans 0..120 s, 1300 / 120 pixels per second.
+    const double pixelsPerSecond = 1300.0 / 120;
+    dragTimeline(pTimeline, QPointF(80 * pixelsPerSecond, 20), QPointF(85 * pixelsPerSecond, 20));
+    releaseTimeline(pTimeline, QPointF(85 * pixelsPerSecond, 20));
+    expectTransitionAt(0, 60, 85, 40);
+    // The begin edge keeps the to track in place.
+    dragTimeline(pTimeline, QPointF(60 * pixelsPerSecond, 20), QPointF(55 * pixelsPerSecond, 20));
+    releaseTimeline(pTimeline, QPointF(55 * pixelsPerSecond, 20));
+    expectTransitionAt(0, 55, 85, 35);
+    dragTimeline(pTimeline, QPointF(70 * pixelsPerSecond, 20), QPointF(75 * pixelsPerSecond, 20));
+    releaseTimeline(pTimeline, QPointF(75 * pixelsPerSecond, 20));
+    expectTransitionAt(0, 60, 90, 35);
+    EXPECT_DOUBLE_EQ(35, storedStart());
+}
+
+TEST_F(DlgAutoDJTransitionsTest, CancelTimelineDrag) {
+    TrackPointer pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pSecondTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFirstTrack && pSecondTrack);
+    saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(pFirstTrack->getId());
+    pAutoDJTableModel->appendTrack(pSecondTrack->getId());
+
+    DlgAutoDJTransitions dialog(
+            nullptr, pProcessor.data(), internalCollection(), WaveformSignalColors());
+    WAutoDJTransitionTimeline* pTimeline = dialog.transitionTimeline;
+    pTimeline->resize(1301, 120);
+
+    dragTimeline(pTimeline, QPointF(900, 80), QPointF(800, 80));
+    EXPECT_DOUBLE_EQ(40, dialog.spinBoxStart->value());
+    QTest::keyClick(pTimeline, Qt::Key_Escape);
+    EXPECT_DOUBLE_EQ(30, dialog.spinBoxStart->value());
+    releaseTimeline(pTimeline, QPointF(800, 80));
+    EXPECT_DOUBLE_EQ(30, dialog.spinBoxStart->value());
+    expectTransitionAt(0, 60, 80, 30);
+}
+
+TEST_F(DlgAutoDJTransitionsTest, SnapTimelineDragToBeats) {
+    TrackPointer pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pSecondTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFirstTrack && pSecondTrack);
+    // A beat every half second.
+    ASSERT_TRUE(pFirstTrack->trySetBeats(mixxx::Beats::fromConstTempo(
+            pFirstTrack->getSampleRate(), mixxx::audio::kStartFramePos, mixxx::Bpm(120))));
+    saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(pFirstTrack->getId());
+    pAutoDJTableModel->appendTrack(pSecondTrack->getId());
+
+    DlgAutoDJTransitions dialog(
+            nullptr, pProcessor.data(), internalCollection(), WaveformSignalColors());
+    WAutoDJTransitionTimeline* pTimeline = dialog.transitionTimeline;
+    pTimeline->resize(1301, 120);
+
+    // The axis spans 0..130 s, 10 pixels per second.
+    dragTimeline(pTimeline, QPointF(800, 20), QPointF(873, 20));
+    releaseTimeline(pTimeline, QPointF(873, 20));
+    expectTransitionAt(0, 60, 87.5, 30);
+    dragTimeline(pTimeline, QPointF(875, 20), QPointF(883, 20), Qt::ShiftModifier);
+    releaseTimeline(pTimeline, QPointF(883, 20));
+    EXPECT_NEAR(88.3,
+            dataAt(0, AutoDJTransitionEditorModel::FadeEndSecondRole).toDouble(),
+            1e-9);
+    // The second track has no beats to align.
+    dragTimeline(pTimeline, QPointF(800, 80), QPointF(797, 80));
+    releaseTimeline(pTimeline, QPointF(797, 80));
+    EXPECT_NEAR(30.3, dataAt(0, AutoDJTransitionEditorModel::StartSecondRole).toDouble(), 1e-9);
 }

@@ -28,6 +28,9 @@ class AutoDJTransitionEditorModel : public QAbstractListModel {
         FadeEndSecondRole,
         FadeLengthSecondRole,
         StartSecondRole,
+        /// The fade begin, setting it keeps the fade end, and the to track in
+        /// its place next to the from track, so that the start moves along.
+        FadeBeginKeepingEndSecondRole,
         IsCustomRole,
         /// The transition between the decks, which Auto DJ performs next or
         /// is performing. A change during the fade applies the next time.
@@ -46,6 +49,12 @@ class AutoDJTransitionEditorModel : public QAbstractListModel {
             const QVariant& value,
             int role = Qt::EditRole) override;
     QHash<int, QByteArray> roleNames() const override;
+
+    /// Keeps the following edits unsaved until submit() saves or revert()
+    /// discards them, e.g. while the user drags a position.
+    Q_INVOKABLE void deferSaving();
+    bool submit() override;
+    void revert() override;
 
     /// Deletes the custom transition of the given row, so that Auto DJ uses
     /// the automatic transition for its pair again.
@@ -71,4 +80,6 @@ class AutoDJTransitionEditorModel : public QAbstractListModel {
     AutoDJProcessor* m_pAutoDJProcessor;
     TrackCollection* m_pTrackCollection;
     QList<Row> m_rows;
+    bool m_savingDeferred;
+    std::optional<AutoDJTransition> m_unsavedTransition;
 };
