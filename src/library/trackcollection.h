@@ -7,6 +7,7 @@
 #include <QSqlDatabase>
 
 #include "library/dao/analysisdao.h"
+#include "library/dao/autodjtransitiondao.h"
 #include "library/dao/cuedao.h"
 #include "library/dao/directorydao.h"
 #include "library/dao/libraryhashdao.h"
@@ -69,6 +70,10 @@ class TrackCollection : public QObject,
         DEBUG_ASSERT_QOBJECT_THREAD_AFFINITY(this);
         return m_analysisDao;
     }
+    const AutoDJTransitionDAO& getAutoDJTransitionDAO() const {
+        DEBUG_ASSERT_QOBJECT_THREAD_AFFINITY(this);
+        return m_autoDJTransitionDao;
+    }
 
     void connectTrackSource(QSharedPointer<BaseTrackCache> pTrackSource);
     QWeakPointer<BaseTrackCache> disconnectTrackSource();
@@ -85,6 +90,9 @@ class TrackCollection : public QObject,
     bool removeCrateTracks(CrateId crateId, const QList<TrackId>& trackIds);
 
     bool updateAutoDjCrate(CrateId crateId, bool isAutoDjSource);
+
+    bool saveAutoDJTransition(const AutoDJTransition& transition);
+    bool deleteAutoDJTransition(TrackId fromTrackId, TrackId toTrackId);
 
   signals:
     // Forwarded signals from LibraryScanner
@@ -107,6 +115,8 @@ class TrackCollection : public QObject,
             const QList<TrackId>& tracksRemoved);
     void crateSummaryChanged(
             const QSet<CrateId>& crates);
+
+    void autoDJTransitionChanged(TrackId fromTrackId, TrackId toTrackId);
 
   private:
     friend class TrackCollectionManager;
@@ -177,6 +187,7 @@ class TrackCollection : public QObject,
     CueDAO m_cueDao;
     DirectoryDAO m_directoryDao;
     AnalysisDao m_analysisDao;
+    AutoDJTransitionDAO m_autoDJTransitionDao;
     LibraryHashDAO m_libraryHashDao;
     TrackDAO m_trackDao;
 

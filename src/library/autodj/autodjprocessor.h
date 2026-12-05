@@ -3,146 +3,29 @@
 #include <QObject>
 #include <QString>
 #include <memory>
+#include <optional>
+#include <utility>
 #include <vector>
 
 #include "audio/frame.h"
 #include "control/controlproxy.h"
 #include "control/controlpushbutton.h"
 #include "control/pollingcontrolproxy.h"
-#include "engine/channels/enginechannel.h"
+#include "library/autodj/autodjtransition.h"
+#include "library/autodj/track/deckattributes.h"
+#include "library/autodj/track/trackattributes.h"
+#include "library/autodj/track/trackordeckattributes.h"
 #include "library/playlisttablemodel.h"
 #include "preferences/usersettings.h"
 #include "track/track_decl.h"
+#include "track/trackid.h"
 #include "util/class.h"
+#include "util/duration.h"
 #include "util/parented_ptr.h"
 
 class TrackCollectionManager;
 class PlayerManagerInterface;
-class BaseTrackPlayer;
 typedef QList<QModelIndex> QModelIndexList;
-
-class DeckAttributes : public QObject {
-    Q_OBJECT
-  public:
-    DeckAttributes(int index,
-            BaseTrackPlayer* pPlayer);
-    virtual ~DeckAttributes();
-
-    bool isLeft() const {
-        return m_orientation.get() == static_cast<double>(EngineChannel::LEFT);
-    }
-
-    bool isRight() const {
-        return m_orientation.get() == static_cast<double>(EngineChannel::RIGHT);
-    }
-
-    bool isPlaying() const {
-        return m_play.toBool();
-    }
-
-    void stop() {
-        m_play.set(0.0);
-    }
-
-    void play() {
-        m_play.set(1.0);
-    }
-
-    double playPosition() const {
-        return m_playPos.get();
-    }
-
-    void setPlayPosition(double playpos) {
-        m_playPos.set(playpos);
-    }
-
-    bool isRepeat() const {
-        return m_repeat.toBool();
-    }
-
-    void setRepeat(bool enabled) {
-        m_repeat.set(enabled ? 1.0 : 0.0);
-    }
-
-    mixxx::audio::FramePos introStartPosition() const {
-        return mixxx::audio::FramePos::fromEngineSamplePosMaybeInvalid(m_introStartPos.get());
-    }
-
-    mixxx::audio::FramePos introEndPosition() const {
-        return mixxx::audio::FramePos::fromEngineSamplePosMaybeInvalid(m_introEndPos.get());
-    }
-
-    mixxx::audio::FramePos outroStartPosition() const {
-        return mixxx::audio::FramePos::fromEngineSamplePosMaybeInvalid(m_outroStartPos.get());
-    }
-
-    mixxx::audio::FramePos outroEndPosition() const {
-        return mixxx::audio::FramePos::fromEngineSamplePosMaybeInvalid(m_outroEndPos.get());
-    }
-
-    mixxx::audio::SampleRate sampleRate() const {
-        return mixxx::audio::SampleRate::fromDouble(m_sampleRate.get());
-    }
-
-    mixxx::audio::FramePos trackEndPosition() const {
-        return mixxx::audio::FramePos::fromEngineSamplePosMaybeInvalid(m_trackSamples.get());
-    }
-
-    double rateRatio() const {
-        return m_rateRatio.get();
-    }
-
-    TrackPointer getLoadedTrack() const;
-
-  signals:
-    void playChanged(DeckAttributes* pDeck, bool playing);
-    void playPositionChanged(DeckAttributes* pDeck, double playPosition);
-    void introStartPositionChanged(DeckAttributes* pDeck, double introStartPosition);
-    void introEndPositionChanged(DeckAttributes* pDeck, double introEndPosition);
-    void outroStartPositionChanged(DeckAttributes* pDeck, double outtroStartPosition);
-    void outroEndPositionChanged(DeckAttributes* pDeck, double outroEndPosition);
-    void trackLoaded(DeckAttributes* pDeck, TrackPointer pTrack);
-    void loadingTrack(DeckAttributes* pDeck, TrackPointer pNewTrack, TrackPointer pOldTrack);
-    void playerEmpty(DeckAttributes* pDeck);
-    void rateChanged(DeckAttributes* pDeck);
-    void orientationChanged(DeckAttributes* pDeck);
-
-  private slots:
-    void slotPlayPosChanged(double v);
-    void slotPlayChanged(double v);
-    void slotIntroStartPositionChanged(double v);
-    void slotIntroEndPositionChanged(double v);
-    void slotOutroStartPositionChanged(double v);
-    void slotOutroEndPositionChanged(double v);
-    void slotTrackLoaded(TrackPointer pTrack);
-    void slotLoadingTrack(TrackPointer pNewTrack, TrackPointer pOldTrack);
-    void slotPlayerEmpty();
-    void slotRateChanged(double v);
-    void slotOrientationChanged(double v);
-
-  public:
-    int index;
-    QString group;
-    double startPos;     // Set in toDeck nature
-    double fadeBeginPos; // set in fromDeck nature
-    double fadeEndPos;   // set in fromDeck nature
-    bool isFromDeck;
-    bool loading; // The data is inconsistent during loading a deck
-
-  private:
-    ControlProxy m_orientation;
-    ControlProxy m_playPos;
-    ControlProxy m_play;
-    ControlProxy m_repeat;
-    ControlProxy m_introStartPos;
-    ControlProxy m_introEndPos;
-    ControlProxy m_outroStartPos;
-    ControlProxy m_outroEndPos;
-    ControlProxy m_trackSamples;
-    ControlProxy m_sampleRate;
-    ControlProxy m_rateRatio;
-    BaseTrackPlayer* m_pPlayer;
-};
 
 class AutoDJProcessor : public QObject {
     Q_OBJECT
@@ -196,6 +79,15 @@ class AutoDJProcessor : public QObject {
         return m_pAutoDJTableModel;
     }
 
+    /// Gets the total remaining duration of tracks in the AutoDJ playlist,
+    /// excluding the track that is currently playing already.
+    mixxx::Duration getQueueDuration() const {
+        return m_queueDuration;
+    }
+
+    /// Gets the number of tracks remaining in the Auto DJ queue.
+    int getQueueTrackCount() const;
+
     bool nextTrackLoaded();
 
     void setTransitionTime(int seconds);
@@ -206,6 +98,19 @@ class AutoDJProcessor : public QObject {
     AutoDJError skipNext();
     void fadeNow();
     AutoDJError toggleAutoDJ(bool enable);
+
+    /// Calculates the transition that the current transition mode makes from
+    /// the start of the from track into the to track, ignoring any custom
+    /// transition. The result may not be valid as a custom transition, e.g.
+    /// a negative transition time starts the to track before its beginning.
+    /// Returns std::nullopt if a track is too short for Auto DJ.
+    std::optional<AutoDJTransition> calculateAutomaticTransition(
+            const TrackPointer& pFromTrack,
+            const TrackPointer& pToTrack);
+
+    /// Returns the tracks of the transition that Auto DJ performs next or is
+    /// performing, or null pointers if there is none.
+    std::pair<TrackPointer, TrackPointer> getCurrentTransitionTracks();
 
   signals:
 #ifdef __STEM__
@@ -218,8 +123,13 @@ class AutoDJProcessor : public QObject {
 #endif
     void autoDJStateChanged(AutoDJProcessor::AutoDJState state);
     void autoDJError(AutoDJProcessor::AutoDJError error);
+    void queueDurationChanged(int numTracks, mixxx::Duration duration);
     void transitionTimeChanged(int time);
     void randomTrackRequested(int tracksToAdd);
+    /// Emitted after the transition between the decks has been calculated.
+    /// Together with autoDJStateChanged() it notifies about changes of
+    /// getCurrentTransitionTracks().
+    void transitionCalculated();
 
   private slots:
     void crossfaderChanged(double value);
@@ -235,6 +145,11 @@ class AutoDJProcessor : public QObject {
     void playerRateChanged(DeckAttributes* pDeck);
     void playerOrientationChanged(DeckAttributes* pDeck);
     void playlistFirstTrackChanged();
+
+    void playlistTracksChanged();
+    void tracksChanged(const QSet<TrackId>& tracks);
+    void multipleTracksChanged();
+    void autoDJTransitionChanged(TrackId fromTrackId, TrackId toTrackId);
 
     void controlEnableChangeRequest(double value);
     void controlFadeNow(double value);
@@ -266,30 +181,48 @@ class AutoDJProcessor : public QObject {
 
     // Following functions return seconds computed from samples or -1 if
     // track in deck has invalid sample rate (<= 0)
-    double getIntroStartSecond(DeckAttributes* pDeck);
-    double getIntroEndSecond(DeckAttributes* pDeck);
-    double getOutroStartSecond(DeckAttributes* pDeck);
-    double getOutroEndSecond(DeckAttributes* pDeck);
-    double getFirstSoundSecond(DeckAttributes* pDeck);
-    double getLastSoundSecond(DeckAttributes* pDeck);
-    double getEndSecond(DeckAttributes* pDeck);
-    double framePositionToSeconds(mixxx::audio::FramePos position, DeckAttributes* pDeck);
+    double getIntroStartSecond(TrackOrDeckAttributes* pDeck);
+    double getIntroEndSecond(TrackOrDeckAttributes* pDeck);
+    double getOutroStartSecond(TrackOrDeckAttributes* pDeck);
+    double getOutroEndSecond(TrackOrDeckAttributes* pDeck);
+    double getFirstSoundSecond(TrackOrDeckAttributes* pDeck);
+    double getLastSoundSecond(TrackOrDeckAttributes* pDeck);
+    double getEndSecond(TrackOrDeckAttributes* pDeck);
+    double framePositionToSeconds(mixxx::audio::FramePos position, TrackOrDeckAttributes* pDeck);
 
     TrackPointer getNextTrackFromQueue();
     bool loadNextTrackFromQueue(const DeckAttributes& pDeck, bool play = false);
     void calculateTransition(DeckAttributes* pFromDeck,
             DeckAttributes* pToDeck,
             bool seekToStartPoint);
+    void calculateTransitionImpl(
+            TrackOrDeckAttributes* pFromDeck,
+            TrackOrDeckAttributes* pToDeck,
+            bool seekToStartPoint,
+            bool applyCustomTransition);
     void useFixedFadeTime(
-            DeckAttributes* pFromDeck,
-            DeckAttributes* pToDeck,
+            TrackOrDeckAttributes* pFromDeck,
+            TrackOrDeckAttributes* pToDeck,
             double fromDeckSecond,
             double fadeEndSecond,
             double toDeckStartSecond);
+    std::optional<AutoDJTransition> getApplicableCustomTransition(
+            TrackOrDeckAttributes* pFromDeck,
+            TrackOrDeckAttributes* pToDeck,
+            double fromDeckSecond);
+    bool queueHasCustomTransition() const;
     DeckAttributes* getLeftDeck();
     DeckAttributes* getRightDeck();
     DeckAttributes* getOtherDeck(const DeckAttributes* pThisDeck);
     DeckAttributes* getFromDeck();
+    std::pair<DeckAttributes*, DeckAttributes*> getCurrentTransitionDecks();
+
+    /// Calculates the total remaining duration of tracks in the AutoDJ playlist,
+    /// excluding the track that is currently playing already.
+    mixxx::Duration calculateQueueDuration();
+
+    /// Update the queue duration by running calculateQueueDuration.
+    void updateQueueDuration();
 
     // Removes the track loaded to the player group from the top of the AutoDJ
     // queue if it is present.
@@ -309,6 +242,7 @@ class AutoDJProcessor : public QObject {
     bool m_crossfaderStartCenter;
 
     PlayerManagerInterface* m_pPlayerManager;
+    TrackCollectionManager* m_pTrackCollectionManager;
     std::vector<std::unique_ptr<DeckAttributes>> m_decks;
 
     ControlProxy m_coCrossfader;
@@ -319,6 +253,10 @@ class AutoDJProcessor : public QObject {
     ControlPushButton m_addRandomTrack;
     ControlPushButton m_fadeNow;
     ControlPushButton m_enabledAutoDJ;
+
+    ControlObject m_queueRemainingTracks;
+    ControlObject m_queueRemainingDuration;
+    mixxx::Duration m_queueDuration;
 
     DISALLOW_COPY_AND_ASSIGN(AutoDJProcessor);
 };

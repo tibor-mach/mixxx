@@ -593,4 +593,25 @@ reapplying those migrations.
       ALTER TABLE library ADD COLUMN tuning_frequency_hz FLOAT DEFAULT 0.0;
     </sql>
   </revision>
+  <revision version="41" min_compatible="3">
+    <description>
+      Add table for custom AutoDJ transitions between an ordered pair of tracks.
+      <!-- Positions are engine sample positions, like cues.position.
+      Fade begin and fade end are positions in the from track, start is the
+      position in the to track. -->
+    </description>
+    <sql>
+      CREATE TABLE IF NOT EXISTS autodj_transitions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        from_track_id INTEGER NOT NULL REFERENCES library(id),
+        to_track_id INTEGER NOT NULL REFERENCES library(id),
+        fade_begin_position REAL NOT NULL,
+        fade_end_position REAL NOT NULL,
+        start_position REAL NOT NULL,
+        UNIQUE (from_track_id, to_track_id));
+      CREATE INDEX IF NOT EXISTS idx_autodj_transitions_to_track_id ON autodj_transitions (
+          to_track_id
+      );
+    </sql>
+  </revision>
 </schema>

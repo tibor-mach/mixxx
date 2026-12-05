@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QPointer>
 #include <QString>
 #include <QWidget>
 
@@ -8,8 +9,11 @@
 #include "library/libraryview.h"
 #include "preferences/usersettings.h"
 #include "track/track_decl.h"
+#include "waveform/renderers/waveformsignalcolors.h"
 
+class DlgAutoDJTransitions;
 class PlaylistTableModel;
+class TrackCollection;
 class WLibrary;
 class WTrackTableView;
 class Library;
@@ -41,6 +45,7 @@ class DlgAutoDJ : public QWidget, public Ui::DlgAutoDJ, public LibraryView {
     void autoDJError(AutoDJProcessor::AutoDJError error);
     void transitionTimeChanged(int time);
     void transitionSliderChanged(int value);
+    void queueDurationChanged(int numTracks, mixxx::Duration duration);
     void autoDJStateChanged(AutoDJProcessor::AutoDJState state);
     void updateSelectionInfo();
     void slotTransitionModeChanged(int comboboxIndex);
@@ -59,6 +64,9 @@ class DlgAutoDJ : public QWidget, public Ui::DlgAutoDJ, public LibraryView {
 #endif
     void trackSelected(TrackPointer pTrack);
 
+  private slots:
+    void slotShowTransitions();
+
   private:
     void setupActionButton(QPushButton* pButton,
             void (DlgAutoDJ::*pSlot)(bool),
@@ -68,10 +76,13 @@ class DlgAutoDJ : public QWidget, public Ui::DlgAutoDJ, public LibraryView {
     const UserSettingsPointer m_pConfig;
 
     AutoDJProcessor* const m_pAutoDJProcessor;
+    TrackCollection* const m_pTrackCollection;
     WTrackTableView* const m_pTrackTableView;
     const bool m_bShowButtonText;
+    const WaveformSignalColors m_overviewSignalColors;
 
     PlaylistTableModel* m_pAutoDJTableModel;
+    QPointer<DlgAutoDJTransitions> m_pTransitionsDialog;
 
     QString m_enableBtnTooltip;
     QString m_disableBtnTooltip;

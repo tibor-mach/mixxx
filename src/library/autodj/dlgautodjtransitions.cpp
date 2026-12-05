@@ -1,0 +1,187 @@
+#include "library/autodj/dlgautodjtransitions.h"
+
+#include "library/autodj/autodjprocessor.h"
+#include "library/autodj/autodjtransitioneditormodel.h"
+#include "moc_dlgautodjtransitions.cpp"
+#include "track/track.h"
+
+namespace {
+
+void setTime(QDoubleSpinBox* pSpinBox, double second, double maximum) {
+    const QSignalBlocker blocker(pSpinBox);
+    pSpinBox->setMaximum(maximum);
+    // Keep what the user is typing unless the value changed.
+    if (pSpinBox->textFromValue(second) != pSpinBox->textFromValue(pSpinBox->value())) {
+        pSpinBox->setValue(second);
+    }
+}
+
+} // namespace
+
+DlgAutoDJTransitions::DlgAutoDJTransitions(QWidget* pParent,
+        AutoDJProcessor* pAutoDJProcessor,
+        TrackCollection* pTrackCollection,
+        const WaveformSignalColors& signalColors)
+        : QDialog(pParent),
+          m_pAutoDJProcessor(pAutoDJProcessor),
+          m_pModel(make_parented<AutoDJTransitionEditorModel>(
+                  this, pAutoDJProcessor, pTrackCollection)),
+          m_followCurrentIndex(true) {
+    setupUi(this);
+    transitionTimeline->setSignalColors(signalColors);
+
+    // Qt moves the current index off removed rows, e.g. when the rows around
+    // a fade are replaced. The form stays on the selected pair instead. This
+    // must be connected before the selection model connects in setModel().
+    connect(m_pModel.get(),
+            &QAbstractItemModel::rowsAboutToBeRemoved,
+            this,
+            &DlgAutoDJTransitions::slotRowsAboutToBeRemoved);
+    connect(m_pModel.get(),
+            &QAbstractItemModel::rowsRemoved,
+            this,
+            &DlgAutoDJTransitions::slotRowsChanged);
+    connect(m_pModel.get(),
+            &QAbstractItemModel::rowsInserted,
+            this,
+            &DlgAutoDJTransitions::slotRowsChanged);
+    connect(m_pModel.get(),
+            &QAbstractItemModel::dataChanged,
+            this,
+            &DlgAutoDJTransitions::slotUpdateForm);
+    listViewTransitions->setModel(m_pModel.get());
+    connect(listViewTransitions->selectionModel(),
+            &QItemSelectionModel::currentChanged,
+            this,
+            &DlgAutoDJTransitions::slotCurrentChanged);
+    connect(m_pAutoDJProcessor,
+            &AutoDJProcessor::autoDJStateChanged,
+            this,
+            &DlgAutoDJTransitions::slotUpdateForm);
+
+    connect(spinBoxFadeBegin, &QDoubleSpinBox::valueChanged, this, [this](double second) {
+        setPosition(AutoDJTransitionEditorModel::FadeBeginSecondRole, second);
+    });
+    connect(spinBoxFadeLength, &QDoubleSpinBox::valueChanged, this, [this](double second) {
+        setPosition(AutoDJTransitionEditorModel::FadeLengthSecondRole, second);
+    });
+    connect(spinBoxStart, &QDoubleSpinBox::valueChanged, this, [this](double second) {
+        setPosition(AutoDJTransitionEditorModel::StartSecondRole, second);
+    });
+    connect(pushButtonReset,
+            &QPushButton::clicked,
+            this,
+            &DlgAutoDJTransitions::slotResetToAutomatic);
+    connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    // Enter commits a time field, it must not press a button.
+    buttonBox->button(QDialogButtonBox::Close)->setAutoDefault(false);
+
+    listViewTransitions->setCurrentIndex(m_pModel->index(0));
+    slotUpdateForm();
+}
+
+void DlgAutoDJTransitions::slotCurrentChanged(const QModelIndex& current) {
+    if (!m_followCurrentIndex) {
+        return;
+    }
+    m_pFromTrack = current.data(AutoDJTransitionEditorModel::FromTrackRole).value<TrackPointer>();
+    m_pToTrack = current.data(AutoDJTransitionEditorModel::ToTrackRole).value<TrackPointer>();
+    slotUpdateForm();
+}
+
+void DlgAutoDJTransitions::slotRowsAboutToBeRemoved() {
+    m_followCurrentIndex = false;
+}
+
+void DlgAutoDJTransitions::slotRowsChanged() {
+    m_followCurrentIndex = false;
+    const int row = selectedRow();
+    listViewTransitions->setCurrentIndex(row < 0 ? QModelIndex() : m_pModel->index(row));
+    m_followCurrentIndex = true;
+    slotUpdateForm();
+}
+
+void DlgAutoDJTransitions::slotUpdateForm() {
+    const QModelIndex index = m_pModel->index(selectedRow());
+    const QVariant fadeBegin = index.data(AutoDJTransitionEditorModel::FadeBeginSecondRole);
+    const QVariant fadeEnd = index.data(AutoDJTransitionEditorModel::FadeEndSecondRole);
+    const QVariant fadeLength = index.data(AutoDJTransitionEditorModel::FadeLengthSecondRole);
+    const QVariant start = index.data(AutoDJTransitionEditorModel::StartSecondRole);
+    const bool editable = fadeBegin.isValid() && m_pFromTrack->getId().isValid() &&
+            m_pToTrack->getId().isValid();
+    const bool isCustom = index.data(AutoDJTransitionEditorModel::IsCustomRole).toBool();
+
+    labelFromTrack->setText(index.isValid() ? m_pFromTrack->getInfo() : QString());
+    labelToTrack->setText(index.isValid() ? m_pToTrack->getInfo() : QString());
+    const double fromTrackDuration = index.isValid() ? m_pFromTrack->getDuration() : 0.0;
+    setTime(spinBoxFadeBegin, fadeBegin.toDouble(), fromTrackDuration);
+    setTime(spinBoxFadeEnd, fadeEnd.toDouble(), fromTrackDuration);
+    setTime(spinBoxStart, start.toDouble(), index.isValid() ? m_pToTrack->getDuration() : 0.0);
+    setTime(spinBoxFadeLength, fadeLength.toDouble(), fromTrackDuration);
+    spinBoxFadeBegin->setEnabled(editable);
+    spinBoxFadeLength->setEnabled(editable);
+    spinBoxStart->setEnabled(editable);
+    pushButtonReset->setEnabled(editable && isCustom);
+    if (fadeBegin.isValid()) {
+        transitionTimeline->setTransition(m_pFromTrack,
+                m_pToTrack,
+                fadeBegin.toDouble(),
+                fadeEnd.toDouble(),
+                start.toDouble());
+    } else {
+        transitionTimeline->clearTransition();
+    }
+
+    QString status;
+    if (editable) {
+        status = isCustom ? tr("Custom transition.")
+                          : tr("Automatic transition of the Auto DJ fade mode.");
+    } else if (fadeBegin.isValid()) {
+        status = tr("Only transitions between library tracks can be edited.");
+    } else if (index.isValid()) {
+        status = tr("A track is too short for Auto DJ.");
+    }
+    if (editable && index.data(AutoDJTransitionEditorModel::IsCurrentRole).toBool()) {
+        const AutoDJProcessor::AutoDJState state = m_pAutoDJProcessor->getState();
+        if (state == AutoDJProcessor::ADJ_LEFT_FADING ||
+                state == AutoDJProcessor::ADJ_RIGHT_FADING) {
+            status += QChar('\n') +
+                    tr("Auto DJ is fading between these tracks. Changes apply the "
+                       "next time they are played.");
+        } else {
+            status += QChar('\n') +
+                    tr("Changes apply unless the playing track is past the fade "
+                       "begin already.");
+        }
+    }
+    labelStatus->setText(status);
+}
+
+void DlgAutoDJTransitions::slotResetToAutomatic() {
+    const int row = selectedRow();
+    if (row >= 0) {
+        m_pModel->resetToAutomatic(row);
+    }
+}
+
+int DlgAutoDJTransitions::selectedRow() const {
+    for (int row = 0; row < m_pModel->rowCount(); row++) {
+        const QModelIndex index = m_pModel->index(row);
+        if (index.data(AutoDJTransitionEditorModel::FromTrackRole).value<TrackPointer>() ==
+                        m_pFromTrack &&
+                index.data(AutoDJTransitionEditorModel::ToTrackRole).value<TrackPointer>() ==
+                        m_pToTrack) {
+            return row;
+        }
+    }
+    return -1;
+}
+
+void DlgAutoDJTransitions::setPosition(int role, double second) {
+    const int row = selectedRow();
+    if (row >= 0) {
+        m_pModel->setData(m_pModel->index(row), second, role);
+    }
+    // Show the clamped value, or the previous one if the edit was rejected.
+    slotUpdateForm();
+}

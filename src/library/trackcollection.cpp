@@ -77,6 +77,7 @@ void TrackCollection::connectDatabase(const QSqlDatabase& database) {
     m_cueDao.initialize(database);
     m_directoryDao.initialize(database);
     m_analysisDao.initialize(database);
+    m_autoDJTransitionDao.initialize(database);
     m_libraryHashDao.initialize(database);
     m_crates.connectDatabase(database);
 }
@@ -411,6 +412,9 @@ bool TrackCollection::purgeTracks(
     VERIFY_OR_DEBUG_ASSERT(m_crates.onPurgingTracks(trackIds)) {
         return false;
     }
+    VERIFY_OR_DEBUG_ASSERT(m_autoDJTransitionDao.onPurgingTracks(trackIds)) {
+        return false;
+    }
     VERIFY_OR_DEBUG_ASSERT(transaction.commit()) {
         return false;
     }
@@ -576,6 +580,35 @@ bool TrackCollection::updateAutoDjCrate(
     }
     crate.setAutoDjSource(isAutoDjSource);
     return updateCrate(crate);
+}
+
+bool TrackCollection::saveAutoDJTransition(
+        const AutoDJTransition& transition) {
+    DEBUG_ASSERT_QOBJECT_THREAD_AFFINITY(this);
+
+    VERIFY_OR_DEBUG_ASSERT(m_autoDJTransitionDao.saveTransition(transition)) {
+        return false;
+    }
+
+    // Emit signals
+    emit autoDJTransitionChanged(transition.fromTrackId, transition.toTrackId);
+
+    return true;
+}
+
+bool TrackCollection::deleteAutoDJTransition(
+        TrackId fromTrackId,
+        TrackId toTrackId) {
+    DEBUG_ASSERT_QOBJECT_THREAD_AFFINITY(this);
+
+    VERIFY_OR_DEBUG_ASSERT(m_autoDJTransitionDao.deleteTransition(fromTrackId, toTrackId)) {
+        return false;
+    }
+
+    // Emit signals
+    emit autoDJTransitionChanged(fromTrackId, toTrackId);
+
+    return true;
 }
 
 bool TrackCollection::saveTrack(Track* pTrack) const {
