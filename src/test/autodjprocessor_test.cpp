@@ -65,12 +65,16 @@ class FakeDeck : public BaseTrackPlayer {
               introEndPos(ConfigKey(group, "intro_end_position")),
               outroStartPos(ConfigKey(group, "outro_start_position")),
               outroEndPos(ConfigKey(group, "outro_end_position")),
-              orientation(ConfigKey(group, "orientation")) {
+              orientation(ConfigKey(group, "orientation")),
+              transitionStartPos(ConfigKey(group, "autodj_transition_start_position")),
+              transitionEndPos(ConfigKey(group, "autodj_transition_end_position")) {
         play.setButtonMode(mixxx::control::ButtonMode::Toggle);
         repeat.setButtonMode(mixxx::control::ButtonMode::Toggle);
         outroStartPos.set(Cue::kNoPosition);
         outroEndPos.set(Cue::kNoPosition);
         orientation.set(orient);
+        transitionStartPos.set(Cue::kNoPosition);
+        transitionEndPos.set(Cue::kNoPosition);
     }
 
     void fakeTrackLoadedEvent(TrackPointer pTrack) {
@@ -136,6 +140,8 @@ class FakeDeck : public BaseTrackPlayer {
     ControlObject outroStartPos;
     ControlObject outroEndPos;
     ControlObject orientation;
+    ControlObject transitionStartPos;
+    ControlObject transitionEndPos;
 };
 
 class MockPlayerManager : public PlayerManagerInterface {
@@ -2446,6 +2452,62 @@ TEST_F(AutoDJProcessorTest, CustomTransition_SwitchedOffQueueDuration) {
 
     pProcessor->setCustomTransitionsEnabled(false);
     EXPECT_DOUBLE_EQ(190.0, pProcessor->getQueueDuration().toDoubleSeconds());
+}
+
+TEST_F(AutoDJProcessorTest, TransitionRanges) {
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedFullTrack);
+    TrackPointer pFromTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pToTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 200);
+    ASSERT_TRUE(pFromTrack && pToTrack);
+    saveCustomTransition(pFromTrack, pToTrack, 60, 80, 30);
+
+    const auto expectRange = [](const FakeDeck& deck, double start, double end) {
+        SCOPED_TRACE(deck.getGroup().toStdString());
+        EXPECT_NEAR(start, deck.transitionStartPos.get(), 1e-3);
+        EXPECT_NEAR(end, deck.transitionEndPos.get(), 1e-3);
+    };
+    const double fromSecond = pFromTrack->getSampleRate() * 2.0;
+    const double toSecond = pToTrack->getSampleRate() * 2.0;
+    expectRange(deck1, Cue::kNoPosition, Cue::kNoPosition);
+    expectRange(deck2, Cue::kNoPosition, Cue::kNoPosition);
+
+    enableAutoDJAndLoadNextTrack(pFromTrack, pToTrack);
+    expectRange(deck1, 60 * fromSecond, 80 * fromSecond);
+    expectRange(deck2, 30 * toSecond, 50 * toSecond);
+
+    // Automatic transitions are shown as well.
+    pProcessor->setCustomTransitionsEnabled(false);
+    expectRange(deck1, 90 * fromSecond, 100 * fromSecond);
+    expectRange(deck2, 0, 10 * toSecond);
+    pProcessor->setCustomTransitionsEnabled(true);
+
+    // The ranges stay during the fade and disappear once it is complete.
+    pProcessor->getTableModel()->appendTrack(pFromTrack->getId());
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_LEFT_FADING));
+    deck1.playposition.set(0.6);
+    expectRange(deck1, 60 * fromSecond, 80 * fromSecond);
+    expectRange(deck2, 30 * toSecond, 50 * toSecond);
+    deck1.playposition.set(0.8);
+    deck1.playposition.set(0.81);
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_IDLE));
+    EXPECT_CALL(*pProcessor, emitLoadTrackToPlayer(_, QString("[Channel1]"), false));
+    deck2.playposition.set(0.3);
+    expectRange(deck1, Cue::kNoPosition, Cue::kNoPosition);
+    expectRange(deck2, Cue::kNoPosition, Cue::kNoPosition);
+}
+
+TEST_F(AutoDJProcessorTest, TransitionRanges_AutoDJDisabled) {
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedFullTrack);
+    TrackPointer pFromTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pToTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFromTrack && pToTrack);
+
+    enableAutoDJAndLoadNextTrack(pFromTrack, pToTrack);
+    EXPECT_NE(Cue::kNoPosition, deck1.transitionStartPos.get());
+
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_DISABLED));
+    pProcessor->toggleAutoDJ(false);
+    EXPECT_DOUBLE_EQ(Cue::kNoPosition, deck1.transitionStartPos.get());
 }
 
 TEST_F(AutoDJProcessorTest, AutomaticTransition_MatchesDecks) {

@@ -219,6 +219,7 @@ class AutoDJProcessor : public QObject {
             double fromDeckSecond);
     bool queueHasCustomTransition() const;
     void applyCustomTransitionChange(TrackId fromTrackId, TrackId toTrackId);
+    void updateTransitionRanges();
     DeckAttributes* getLeftDeck();
     DeckAttributes* getRightDeck();
     DeckAttributes* getOtherDeck(const DeckAttributes* pThisDeck);

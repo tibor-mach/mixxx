@@ -416,6 +416,7 @@ void AutoDJProcessor::fadeNow() {
     VERIFY_OR_DEBUG_ASSERT(pFromDeck->fadeBeginPos <= 1) {
         pFromDeck->fadeBeginPos = 1;
     }
+    updateTransitionRanges();
 }
 
 AutoDJProcessor::AutoDJError AutoDJProcessor::skipNext() {
@@ -695,6 +696,7 @@ AutoDJProcessor::AutoDJError AutoDJProcessor::toggleAutoDJ(bool enable) {
         for (const auto& pDeck : m_decks) {
             pDeck->disconnect(this);
         }
+        updateTransitionRanges();
         if (m_pConfig->getValue<bool>(ConfigKey(kPreferenceGroup,
                     QStringLiteral("center_xfader_when_disabling")))) {
             m_coCrossfader.set(0);
@@ -887,6 +889,7 @@ void AutoDJProcessor::playerPositionChanged(DeckAttributes* pAttributes,
             thisDeck->fadeBeginPos = 1.0;
             thisDeck->fadeEndPos = 1.0;
             otherDeck->isFromDeck = false;
+            updateTransitionRanges();
             // Load the next track to otherDeck.
             loadNextTrackFromQueue(*otherDeck);
             emitAutoDJStateChanged(m_eState);
@@ -1454,6 +1457,7 @@ void AutoDJProcessor::calculateTransition(DeckAttributes* pFromDeck,
         return;
     }
 
+    updateTransitionRanges();
     emit transitionCalculated();
 
     if (seekToStartPoint && pToDeck->startPos != kKeepPosition) {
@@ -1941,6 +1945,7 @@ void AutoDJProcessor::playerLoadingTrack(DeckAttributes* pDeck,
     }
 
     pDeck->loading = true;
+    updateTransitionRanges();
 
     // The Deck is loading an new track
 
@@ -2181,6 +2186,33 @@ std::pair<TrackPointer, TrackPointer> AutoDJProcessor::getCurrentTransitionTrack
         return {};
     }
     return {pFromDeck->getLoadedTrack(), pToDeck->getLoadedTrack()};
+}
+
+void AutoDJProcessor::updateTransitionRanges() {
+    const auto [pFromDeck, pToDeck] = getCurrentTransitionDecks();
+    for (const auto& pDeck : m_decks) {
+        if (pDeck.get() != pFromDeck && pDeck.get() != pToDeck) {
+            pDeck->setTransitionRange({}, {});
+        }
+    }
+    if (!pFromDeck) {
+        return;
+    }
+    const mixxx::audio::FramePos fromTrackEnd = pFromDeck->trackEndPosition();
+    const mixxx::audio::FramePos toTrackEnd = pToDeck->trackEndPosition();
+    const double toTrackEndSecond = getEndSecond(pToDeck);
+    if (!fromTrackEnd.isValid() || !toTrackEnd.isValid() || toTrackEndSecond <= 0.0) {
+        pFromDeck->setTransitionRange({}, {});
+        pToDeck->setTransitionRange({}, {});
+        return;
+    }
+    // The positions are fractions of the track length.
+    const double toDeckFadeDistance = (pFromDeck->fadeEndPos - pFromDeck->fadeBeginPos) *
+            getEndSecond(pFromDeck) / toTrackEndSecond;
+    pFromDeck->setTransitionRange(
+            fromTrackEnd * pFromDeck->fadeBeginPos, fromTrackEnd * pFromDeck->fadeEndPos);
+    pToDeck->setTransitionRange(toTrackEnd * pToDeck->startPos,
+            toTrackEnd * (pToDeck->startPos + toDeckFadeDistance));
 }
 
 std::optional<AutoDJTransition> AutoDJProcessor::calculateAutomaticTransition(
