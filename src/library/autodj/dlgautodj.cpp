@@ -109,9 +109,10 @@ DlgAutoDJ::DlgAutoDJ(WLibrary* parent,
             &QPushButton::clicked,
             this,
             &DlgAutoDJ::slotShowTransitions);
-    // The skins have no icons for these buttons, so they always need their text.
-    pushButtonTransitions->setText(tr("Transitions"));
-    pushButtonCustomTransitions->setText(tr("Custom"));
+    if (m_bShowButtonText) {
+        pushButtonTransitions->setText(tr("Transitions"));
+        pushButtonCustomTransitions->setText(tr("Custom"));
+    }
     pushButtonCustomTransitions->setChecked(m_pAutoDJProcessor->customTransitionsEnabled());
     connect(pushButtonCustomTransitions,
             &QPushButton::clicked,

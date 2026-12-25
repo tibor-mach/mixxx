@@ -2184,6 +2184,17 @@ QPushButton#pushButtonSkipNext:!enabled {
     image: url(skins:LateNight/classic/buttons/btn__autodj_skip.svg) no-repeat center center;
   }
 
+QPushButton#pushButtonTransitions {
+  image: url(skins:LateNight/classic/buttons/btn__autodj_transitions.svg) no-repeat center center;
+}
+
+QPushButton#pushButtonCustomTransitions:!checked {
+  image: url(skins:LateNight/classic/buttons/btn__autodj_custom_transitions_off.svg) no-repeat center center;
+  }
+  QPushButton#pushButtonCustomTransitions:checked {
+    image: url(skins:LateNight/classic/buttons/btn__autodj_custom_transitions_on.svg) no-repeat center center;
+  }
+
 QPushButton#pushButtonShuffle:enabled {
   image: url(skins:LateNight/classic/buttons/btn__autodj_shuffle.svg) no-repeat center center;
   }
