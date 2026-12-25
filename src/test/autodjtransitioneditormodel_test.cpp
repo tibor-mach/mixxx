@@ -441,6 +441,13 @@ TEST_F(AutoDJTransitionEditorModelTest, TransitionModeChange) {
     expectTransitionAt(0, 80, 100, 0);
 }
 
+TEST_F(AutoDJTransitionEditorModelTest, StartsInCenter) {
+    queueTracks({pFirstTrack, pSecondTrack});
+    EXPECT_FALSE(dataAt(0, AutoDJTransitionEditorModel::StartsInCenterRole).toBool());
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedStartCenterSkipSilence);
+    EXPECT_TRUE(dataAt(0, AutoDJTransitionEditorModel::StartsInCenterRole).toBool());
+}
+
 TEST_F(AutoDJTransitionEditorModelTest, SavedTransitions) {
     pFirstTrack->setArtist(QStringLiteral("artist b"));
     pSecondTrack->setArtist(QStringLiteral("Artist A"));

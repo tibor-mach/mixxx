@@ -46,6 +46,8 @@ class AutoDJTransitionEditorModel : public QAbstractListModel {
         /// A custom transition is stored, but does not fit the tracks, so that
         /// Auto DJ ignores it.
         IsIgnoredRole,
+        /// The automatic transition starts with the crossfader in the center.
+        StartsInCenterRole,
         /// The transition between the decks, which Auto DJ performs next or
         /// is performing. A change during the fade applies the next time.
         /// Only known for the transitions of the queue.

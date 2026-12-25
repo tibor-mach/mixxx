@@ -305,9 +305,7 @@ void DlgAutoDJTransitions::slotUpdateForm() {
         m_pPreview->setTransition({m_pFromTrack,
                 m_pToTrack,
                 seconds,
-                !isCustom &&
-                        m_pAutoDJProcessor->getTransitionMode() ==
-                                AutoDJProcessor::TransitionMode::FixedStartCenterSkipSilence});
+                index.data(AutoDJTransitionEditorModel::StartsInCenterRole).toBool()});
     } else {
         transitionTimeline->clearTransition();
         // A pair that is missing for a moment keeps playing.
