@@ -109,12 +109,13 @@ QByteArray toJson(const QList<Transition>& transitions) {
 std::optional<QList<Transition>> fromJson(const QByteArray& json) {
     const QJsonDocument document = QJsonDocument::fromJson(json);
     const int version = document[kVersionKey].toInt();
-    const QJsonValue array = document[kTransitionsKey];
-    if (version < 1 || version > kFormatVersion || !array.isArray()) {
+    const QJsonValue arrayValue = document[kTransitionsKey];
+    if (version < 1 || version > kFormatVersion || !arrayValue.isArray()) {
         return std::nullopt;
     }
+    const QJsonArray array = arrayValue.toArray();
     QList<Transition> transitions;
-    for (const auto& value : array.toArray()) {
+    for (const auto& value : array) {
         const std::optional<Transition> transition = transitionFromJson(value);
         if (!transition) {
             return std::nullopt;

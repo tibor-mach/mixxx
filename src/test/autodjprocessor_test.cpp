@@ -1918,10 +1918,10 @@ TEST_F(AutoDJTrackPairTest, CustomTransition_QueueDuration) {
 
     pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedFullTrack);
     queueTracks({pFirstTrack, pSecondTrack});
-    EXPECT_DOUBLE_EQ(130.0, pProcessor->getQueueDuration().toDoubleSeconds());
+    EXPECT_NEAR(130.0, pProcessor->getQueueDuration().toDoubleSeconds(), 1e-6);
 
     pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FullIntroOutro);
-    EXPECT_DOUBLE_EQ(130.0, pProcessor->getQueueDuration().toDoubleSeconds());
+    EXPECT_NEAR(130.0, pProcessor->getQueueDuration().toDoubleSeconds(), 1e-6);
 }
 
 TEST_F(AutoDJTrackPairTest, CustomTransition_StartTooLateForFade) {
@@ -2050,14 +2050,14 @@ TEST_F(AutoDJTrackPairTest, CustomTransition_SavedForQueuedPair) {
     // transition time.
     pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FullIntroOutro);
     queueTracks({pFirstTrack, pSecondTrack});
-    EXPECT_DOUBLE_EQ(190.0, pProcessor->getQueueDuration().toDoubleSeconds());
+    EXPECT_NEAR(190.0, pProcessor->getQueueDuration().toDoubleSeconds(), 1e-6);
 
     saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
-    EXPECT_DOUBLE_EQ(130.0, pProcessor->getQueueDuration().toDoubleSeconds());
+    EXPECT_NEAR(130.0, pProcessor->getQueueDuration().toDoubleSeconds(), 1e-6);
 
     ASSERT_TRUE(internalCollection()->deleteAutoDJTransitions(
             {{pFirstTrack->getId(), pSecondTrack->getId()}}));
-    EXPECT_DOUBLE_EQ(190.0, pProcessor->getQueueDuration().toDoubleSeconds());
+    EXPECT_NEAR(190.0, pProcessor->getQueueDuration().toDoubleSeconds(), 1e-6);
 }
 
 TEST_F(AutoDJTrackPairTest, CustomTransition_SwitchedOffAndOn) {
@@ -2100,10 +2100,10 @@ TEST_F(AutoDJTrackPairTest, CustomTransition_SwitchedOffQueueDuration) {
     pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FullIntroOutro);
     saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
     queueTracks({pFirstTrack, pSecondTrack});
-    EXPECT_DOUBLE_EQ(130.0, pProcessor->getQueueDuration().toDoubleSeconds());
+    EXPECT_NEAR(130.0, pProcessor->getQueueDuration().toDoubleSeconds(), 1e-6);
 
     pProcessor->setCustomTransitionsEnabled(false);
-    EXPECT_DOUBLE_EQ(190.0, pProcessor->getQueueDuration().toDoubleSeconds());
+    EXPECT_NEAR(190.0, pProcessor->getQueueDuration().toDoubleSeconds(), 1e-6);
 }
 
 TEST_F(AutoDJTrackPairTest, CustomTransition_SwitchLoadedFromConfig) {

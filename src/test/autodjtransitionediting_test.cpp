@@ -97,3 +97,17 @@ TEST_F(AutoDJTransitionEditingTest, EndsOnLastFrame) {
             1000);
     EXPECT_DOUBLE_EQ(lastFrame, edited.fadeEndPosition.value());
 }
+
+TEST_F(AutoDJTransitionEditingTest, FitsAtLimitDespiteRounding) {
+    // The latest start for fades of different lengths
+    for (int i = 0; i < 1000; i++) {
+        const AutoDJTransition edited = mixxx::autodjtransitionediting::withPosition(
+                AutoDJTransition::fromSeconds(pFromTrack, pToTrack, {0, i * 0.0973, 0}),
+                pFromTrack,
+                pToTrack,
+                Position::Start,
+                1000);
+        ASSERT_TRUE(edited.fitsTracks(TrackAttributes(pFromTrack), TrackAttributes(pToTrack)))
+                << "fade of " << i * 0.0973 << " s";
+    }
+}

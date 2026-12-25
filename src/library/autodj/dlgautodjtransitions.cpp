@@ -157,20 +157,27 @@ void DlgAutoDJTransitions::setupForm() {
 
 void DlgAutoDJTransitions::setupTimeline(const WaveformSignalColors& signalColors) {
     transitionTimeline->setSignalColors(signalColors);
-    const auto connectPosition = [this](void (WAutoDJTransitionTimeline::*moved)(double),
-                                         int role) {
-        connect(transitionTimeline, moved, this, [this, role](double second) {
-            setPosition(role, second);
-        });
-    };
-    connectPosition(&WAutoDJTransitionTimeline::fadeMoved,
-            AutoDJTransitionEditorModel::FadeBeginSecondRole);
-    connectPosition(&WAutoDJTransitionTimeline::fadeBeginMoved,
-            AutoDJTransitionEditorModel::FadeBeginKeepingEndSecondRole);
-    connectPosition(&WAutoDJTransitionTimeline::fadeEndMoved,
-            AutoDJTransitionEditorModel::FadeEndSecondRole);
-    connectPosition(&WAutoDJTransitionTimeline::toTrackMoved,
-            AutoDJTransitionEditorModel::StartSecondRole);
+    connect(transitionTimeline, &WAutoDJTransitionTimeline::fadeMoved, this, [this](double second) {
+        setPosition(AutoDJTransitionEditorModel::FadeBeginSecondRole, second);
+    });
+    connect(transitionTimeline,
+            &WAutoDJTransitionTimeline::fadeBeginMoved,
+            this,
+            [this](double second) {
+                setPosition(AutoDJTransitionEditorModel::FadeBeginKeepingEndSecondRole, second);
+            });
+    connect(transitionTimeline,
+            &WAutoDJTransitionTimeline::fadeEndMoved,
+            this,
+            [this](double second) {
+                setPosition(AutoDJTransitionEditorModel::FadeEndSecondRole, second);
+            });
+    connect(transitionTimeline,
+            &WAutoDJTransitionTimeline::toTrackMoved,
+            this,
+            [this](double second) {
+                setPosition(AutoDJTransitionEditorModel::StartSecondRole, second);
+            });
     // A drag would save on every mouse move, so it saves once at the end.
     connect(transitionTimeline,
             &WAutoDJTransitionTimeline::dragStarted,

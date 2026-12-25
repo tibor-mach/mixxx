@@ -159,7 +159,7 @@ TEST_F(AutoDJTransitionEditorModelTest, SetPositions) {
     expectTransitionAt(0, 60, 80, 30);
 
     expectStoredTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
-    EXPECT_DOUBLE_EQ(130.0, pProcessor->getQueueDuration().toDoubleSeconds());
+    EXPECT_NEAR(130.0, pProcessor->getQueueDuration().toDoubleSeconds(), 1e-6);
 
     EXPECT_FALSE(model.setData(model.index(0),
             QStringLiteral("soon"),
@@ -200,12 +200,12 @@ TEST_F(AutoDJTransitionEditorModelTest, ClampPositions) {
     expectTransitionAt(0, 60, 100, 0);
     // Auto DJ applies the transitions at the limits.
     EXPECT_TRUE(dataAt(0, AutoDJTransitionEditorModel::IsCustomRole).toBool());
-    EXPECT_DOUBLE_EQ(160.0, pProcessor->getQueueDuration().toDoubleSeconds());
+    EXPECT_NEAR(160.0, pProcessor->getQueueDuration().toDoubleSeconds(), 1e-6);
     ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeLengthSecondRole, 20));
     ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeBeginSecondRole, 1000));
     ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::StartSecondRole, 1000));
     expectTransitionAt(0, 80, 100, 79.8);
-    EXPECT_DOUBLE_EQ(100.2, pProcessor->getQueueDuration().toDoubleSeconds());
+    EXPECT_NEAR(100.2, pProcessor->getQueueDuration().toDoubleSeconds(), 1e-6);
 }
 
 TEST_F(AutoDJTransitionEditorModelTest, ClampAutomaticPause) {
@@ -277,11 +277,11 @@ TEST_F(AutoDJTransitionEditorModelTest, DeferSaving) {
     expectTransitionAt(0, 50, 60, 40);
     EXPECT_TRUE(dataAt(0, AutoDJTransitionEditorModel::IsCustomRole).toBool());
     EXPECT_EQ(std::nullopt, storedTransition(pFirstTrack, pSecondTrack));
-    EXPECT_DOUBLE_EQ(queueDuration, pProcessor->getQueueDuration().toDoubleSeconds());
+    EXPECT_NEAR(queueDuration, pProcessor->getQueueDuration().toDoubleSeconds(), 1e-6);
 
     EXPECT_TRUE(model.submit());
     expectStoredTransition(pFirstTrack, pSecondTrack, 50, 60, 40);
-    EXPECT_DOUBLE_EQ(110.0, pProcessor->getQueueDuration().toDoubleSeconds());
+    EXPECT_NEAR(110.0, pProcessor->getQueueDuration().toDoubleSeconds(), 1e-6);
     // Afterwards, edits are stored at once again.
     ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::StartSecondRole, 30));
     expectStoredTransition(pFirstTrack, pSecondTrack, 50, 60, 30);

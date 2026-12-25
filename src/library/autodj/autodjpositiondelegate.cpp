@@ -53,10 +53,11 @@ void AutoDJPositionDelegate::slotQueueChanged() {
 }
 
 bool AutoDJPositionDelegate::hasCustomTransition(int row) const {
-    auto it = m_customTransitionByRow.constFind(row);
-    if (it == m_customTransitionByRow.constEnd()) {
-        it = m_customTransitionByRow.insert(
-                row, m_pAutoDJProcessor->hasCustomTransitionToNextTrack(row));
+    const auto it = m_customTransitionByRow.constFind(row);
+    if (it != m_customTransitionByRow.constEnd()) {
+        return it.value();
     }
-    return it.value();
+    const bool isCustom = m_pAutoDJProcessor->hasCustomTransitionToNextTrack(row);
+    m_customTransitionByRow.insert(row, isCustom);
+    return isCustom;
 }
