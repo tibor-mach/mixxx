@@ -16,6 +16,7 @@ const QString kPreferenceGroup = QStringLiteral("[Auto DJ]");
 const QString kControlGroup = QStringLiteral("[AutoDJ]");
 const char* kTransitionPreferenceName = "Transition";
 const char* kTransitionModePreferenceName = "TransitionMode";
+const QString kCustomTransitionsPreferenceName = QStringLiteral("CustomTransitions");
 constexpr double kTransitionPreferenceDefault = 10.0;
 constexpr double kKeepPosition = TrackOrDeckAttributes::kKeepPosition;
 constexpr double kSkipToNextTrack = TrackOrDeckAttributes::kSkipToNextTrack;
@@ -130,6 +131,8 @@ AutoDJProcessor::AutoDJProcessor(
     m_transitionMode = m_pConfig->getValue(
             ConfigKey(kPreferenceGroup, kTransitionModePreferenceName),
             TransitionMode::FullIntroOutro);
+    m_customTransitionsEnabled = m_pConfig->getValue(
+            ConfigKey(kPreferenceGroup, kCustomTransitionsPreferenceName), true);
 
     // Calculate the initial values for track count and time remaining
     playlistTracksChanged();
@@ -178,6 +181,12 @@ void AutoDJProcessor::multipleTracksChanged() {
 }
 
 void AutoDJProcessor::autoDJTransitionChanged(TrackId fromTrackId, TrackId toTrackId) {
+    if (m_customTransitionsEnabled) {
+        applyCustomTransitionChange(fromTrackId, toTrackId);
+    }
+}
+
+void AutoDJProcessor::applyCustomTransitionChange(TrackId fromTrackId, TrackId toTrackId) {
     // A change of a running transition applies the next time.
     if (m_eState == ADJ_IDLE) {
         const auto [pFromDeck, pToDeck] = getCurrentTransitionDecks();
@@ -248,7 +257,7 @@ mixxx::Duration AutoDJProcessor::calculateQueueDuration() {
                 calculateTransitionImpl(&fromTrack,
                         &toTrack,
                         true,
-                        /*applyCustomTransition*/ true);
+                        /*applyCustomTransition*/ m_customTransitionsEnabled);
                 durationTotal += track->getDuration() + fromTrack.adjustDurationSeconds;
             } else {
                 // TODO: Take the transition between an already playing deck
@@ -1428,7 +1437,7 @@ void AutoDJProcessor::calculateTransition(DeckAttributes* pFromDeck,
     calculateTransitionImpl(pFromDeck,
             pToDeck,
             seekToStartPoint,
-            /*applyCustomTransition*/ true);
+            /*applyCustomTransition*/ m_customTransitionsEnabled);
 
     if (kLogger.debugEnabled()) {
         kLogger.debug() << "calculateTransition" << pFromDeck->group
@@ -1852,6 +1861,9 @@ std::optional<AutoDJTransition> AutoDJProcessor::getApplicableCustomTransition(
 }
 
 bool AutoDJProcessor::queueHasCustomTransition() const {
+    if (!m_customTransitionsEnabled) {
+        return false;
+    }
     const AutoDJTransitionDAO& transitionDao =
             m_pTrackCollectionManager->internalCollection()->getAutoDJTransitionDAO();
     TrackId fromTrackId;
@@ -2087,6 +2099,23 @@ void AutoDJProcessor::setTransitionMode(TransitionMode newMode) {
     // Recalculate the duration of the Auto DJ playlist,
     // which may have been affected by the transition mode change
     updateQueueDuration();
+}
+
+void AutoDJProcessor::setCustomTransitionsEnabled(bool enabled) {
+    m_pConfig->setValue(
+            ConfigKey(kPreferenceGroup, kCustomTransitionsPreferenceName), enabled);
+    m_customTransitionsEnabled = enabled;
+
+    // Only re-cue the to deck if this changes the current transition.
+    const auto [pFromTrack, pToTrack] = getCurrentTransitionTracks();
+    if (pFromTrack &&
+            m_pTrackCollectionManager->internalCollection()
+                    ->getAutoDJTransitionDAO()
+                    .getTransition(pFromTrack->getId(), pToTrack->getId())) {
+        applyCustomTransitionChange(pFromTrack->getId(), pToTrack->getId());
+    } else {
+        updateQueueDuration();
+    }
 }
 
 DeckAttributes* AutoDJProcessor::getLeftDeck() {

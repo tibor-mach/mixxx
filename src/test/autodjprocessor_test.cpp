@@ -2388,6 +2388,66 @@ TEST_F(AutoDJProcessorTest, CustomTransition_SavedForQueuedPair) {
     EXPECT_DOUBLE_EQ(190.0, pProcessor->getQueueDuration().toDoubleSeconds());
 }
 
+TEST_F(AutoDJProcessorTest, CustomTransition_SwitchedOffAndOn) {
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedFullTrack);
+    TrackPointer pFromTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pToTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFromTrack && pToTrack);
+    saveCustomTransition(pFromTrack, pToTrack, 60, 80, 30);
+
+    enableAutoDJAndLoadNextTrack(pFromTrack, pToTrack);
+    EXPECT_DOUBLE_EQ(0.3, deck2.playposition.get());
+
+    // The incoming track returns to its automatic start position.
+    pProcessor->setCustomTransitionsEnabled(false);
+    EXPECT_DOUBLE_EQ(0.0, deck2.playposition.get());
+
+    // Edits don't re-cue it while custom transitions are off.
+    deck2.playposition.set(0.1);
+    saveCustomTransition(pFromTrack, pToTrack, 60, 80, 40);
+    EXPECT_DOUBLE_EQ(0.1, deck2.playposition.get());
+
+    // The stored transition is kept.
+    pProcessor->setCustomTransitionsEnabled(true);
+    EXPECT_DOUBLE_EQ(0.4, deck2.playposition.get());
+
+    pProcessor->setCustomTransitionsEnabled(false);
+    deck1.playposition.set(0.6);
+    EXPECT_EQ(AutoDJProcessor::ADJ_IDLE, pProcessor->getState());
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_LEFT_FADING));
+    deck1.playposition.set(0.9);
+    EXPECT_EQ(AutoDJProcessor::ADJ_LEFT_FADING, pProcessor->getState());
+}
+
+TEST_F(AutoDJProcessorTest, CustomTransition_SwitchKeepsCueOfOtherPairs) {
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedFullTrack);
+    TrackPointer pFromTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pToTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFromTrack && pToTrack);
+
+    enableAutoDJAndLoadNextTrack(pFromTrack, pToTrack);
+    deck2.playposition.set(0.1);
+    pProcessor->setCustomTransitionsEnabled(false);
+    EXPECT_DOUBLE_EQ(0.1, deck2.playposition.get());
+    pProcessor->setCustomTransitionsEnabled(true);
+    EXPECT_DOUBLE_EQ(0.1, deck2.playposition.get());
+}
+
+TEST_F(AutoDJProcessorTest, CustomTransition_SwitchedOffQueueDuration) {
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FullIntroOutro);
+    TrackPointer pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pSecondTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFirstTrack && pSecondTrack);
+    saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(pFirstTrack->getId());
+    pAutoDJTableModel->appendTrack(pSecondTrack->getId());
+    EXPECT_DOUBLE_EQ(130.0, pProcessor->getQueueDuration().toDoubleSeconds());
+
+    pProcessor->setCustomTransitionsEnabled(false);
+    EXPECT_DOUBLE_EQ(190.0, pProcessor->getQueueDuration().toDoubleSeconds());
+}
+
 TEST_F(AutoDJProcessorTest, AutomaticTransition_MatchesDecks) {
     pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FullIntroOutro);
     TrackPointer pFromTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);

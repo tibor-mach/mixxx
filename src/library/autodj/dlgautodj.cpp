@@ -100,8 +100,14 @@ DlgAutoDJ::DlgAutoDJ(WLibrary* parent,
             &QPushButton::clicked,
             this,
             &DlgAutoDJ::slotShowTransitions);
-    // The skins don't style this button yet, so it always needs its text.
+    // The skins have no icons for these buttons, so they always need their text.
     pushButtonTransitions->setText(tr("Transitions"));
+    pushButtonCustomTransitions->setText(tr("Custom"));
+    pushButtonCustomTransitions->setChecked(m_pAutoDJProcessor->customTransitionsEnabled());
+    connect(pushButtonCustomTransitions,
+            &QPushButton::clicked,
+            this,
+            &DlgAutoDJ::slotCustomTransitionsChanged);
 
     m_enableBtnTooltip = tr(
             "Enable Auto DJ\n"
@@ -128,6 +134,11 @@ DlgAutoDJ::DlgAutoDJ(WLibrary* parent,
             "If no track sources are configured, the track is added from the library instead.");
     QString transitionsBtnTooltip = tr(
             "Edit the transitions between the tracks in the Auto DJ queue");
+    QString customTransitionsBtnTooltip = tr(
+            "Use the custom transitions\n"
+            "\n"
+            "If disabled, all tracks use the selected fade mode.\n"
+            "The custom transitions are kept.");
     QString repeatBtnTooltip = tr(
             "Repeat the playlist");
     QString spinBoxTransitionTooltip = tr(
@@ -168,6 +179,7 @@ DlgAutoDJ::DlgAutoDJ(WLibrary* parent,
     pushButtonShuffle->setToolTip(shuffleBtnTooltip);
     pushButtonAddRandomTrack->setToolTip(addRandomTrackBtnTooltip);
     pushButtonTransitions->setToolTip(transitionsBtnTooltip);
+    pushButtonCustomTransitions->setToolTip(customTransitionsBtnTooltip);
     pushButtonRepeatPlaylist->setToolTip(repeatBtnTooltip);
     spinBoxTransition->setToolTip(spinBoxTransitionTooltip);
     labelTransitionAppendix->setToolTip(labelTransitionTooltip);
@@ -391,6 +403,10 @@ void DlgAutoDJ::slotTransitionModeChanged(int newIndex) {
 void DlgAutoDJ::slotRepeatPlaylistChanged(bool checked) {
     m_pConfig->setValue(ConfigKey(kPreferenceGroupName, kRepeatPlaylistPreference),
             checked);
+}
+
+void DlgAutoDJ::slotCustomTransitionsChanged(bool checked) {
+    m_pAutoDJProcessor->setCustomTransitionsEnabled(checked);
 }
 
 void DlgAutoDJ::updateSelectionInfo() {

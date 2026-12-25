@@ -75,6 +75,10 @@ class AutoDJProcessor : public QObject {
         return m_transitionMode;
     }
 
+    bool customTransitionsEnabled() const {
+        return m_customTransitionsEnabled;
+    }
+
     PlaylistTableModel* getTableModel() const {
         return m_pAutoDJTableModel;
     }
@@ -93,6 +97,9 @@ class AutoDJProcessor : public QObject {
     void setTransitionTime(int seconds);
 
     void setTransitionMode(TransitionMode newMode);
+
+    /// Selects whether stored custom transitions replace the automatic ones.
+    void setCustomTransitionsEnabled(bool enabled);
 
     AutoDJError shufflePlaylist(const QModelIndexList& selectedIndices);
     AutoDJError skipNext();
@@ -211,6 +218,7 @@ class AutoDJProcessor : public QObject {
             TrackOrDeckAttributes* pToDeck,
             double fromDeckSecond);
     bool queueHasCustomTransition() const;
+    void applyCustomTransitionChange(TrackId fromTrackId, TrackId toTrackId);
     DeckAttributes* getLeftDeck();
     DeckAttributes* getRightDeck();
     DeckAttributes* getOtherDeck(const DeckAttributes* pThisDeck);
@@ -240,6 +248,7 @@ class AutoDJProcessor : public QObject {
     double m_transitionTime; // the desired value set by the user
     TransitionMode m_transitionMode;
     bool m_crossfaderStartCenter;
+    bool m_customTransitionsEnabled;
 
     PlayerManagerInterface* m_pPlayerManager;
     TrackCollectionManager* m_pTrackCollectionManager;

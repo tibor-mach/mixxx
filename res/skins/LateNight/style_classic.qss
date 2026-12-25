@@ -1345,6 +1345,7 @@ WPushButton#VinylStatus[displayValue="3"], /* needle skip detected (pink bg) */
 #SkinSettingsToggle[displayValue="1"],
 QPushButton#pushButtonAutoDJ:checked,
 QPushButton#pushButtonRepeatPlaylist:checked,
+QPushButton#pushButtonCustomTransitions:checked,
 QPushButton#pushButtonAnalyze:checked,
 QPushButton#pushButtonRecording:checked {
   color: #000;
@@ -1440,6 +1441,7 @@ WPushButton#FxAssignButton1[displayValue="1"],
 #LibraryFeatureControls QPushButton:pressed,
 QPushButton#pushButtonAutoDJ:checked,
 QPushButton#pushButtonRepeatPlaylist:checked,
+QPushButton#pushButtonCustomTransitions:checked,
 QPushButton#pushButtonAnalyze:checked,
 QPushButton#pushButtonRecording:checked,
 WEffectSelector:!editable:on,
@@ -1636,6 +1638,7 @@ WPushButton#VinylStatus[displayValue="2"], /* blinks when the needle reaches the
 #RecFeedback[displayValue="1"],   /* initialize recording */
 #SkinSettingsToggle[displayValue="1"],
 QPushButton#pushButtonAutoDJ:checked,
+QPushButton#pushButtonCustomTransitions:checked,
 QPushButton#pushButtonAnalyze:checked {
   background-color: #d09300;
 }

@@ -50,6 +50,7 @@ class DlgAutoDJ : public QWidget, public Ui::DlgAutoDJ, public LibraryView {
     void updateSelectionInfo();
     void slotTransitionModeChanged(int comboboxIndex);
     void slotRepeatPlaylistChanged(bool checked);
+    void slotCustomTransitionsChanged(bool checked);
 
   signals:
     void addRandomTrackButton(bool buttonChecked);
