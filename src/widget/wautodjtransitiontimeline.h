@@ -3,6 +3,7 @@
 #include <QWidget>
 #include <optional>
 
+#include "library/autodj/autodjtransition.h"
 #include "track/track_decl.h"
 #include "track/trackid.h"
 #include "util/parented_ptr.h"
@@ -21,12 +22,9 @@ class WAutoDJTransitionTimeline : public QWidget {
     explicit WAutoDJTransitionTimeline(QWidget* pParent = nullptr);
 
     void setSignalColors(const WaveformSignalColors& signalColors);
-    /// Positions are in seconds of the track at tempo 1.
     void setTransition(const TrackPointer& pFromTrack,
             const TrackPointer& pToTrack,
-            double fadeBegin,
-            double fadeEnd,
-            double start);
+            const AutoDJTransition::Seconds& transition);
     void clearTransition();
 
   public slots:
@@ -67,9 +65,7 @@ class WAutoDJTransitionTimeline : public QWidget {
         Geometry::Handle handle;
         double pressX;
         Geometry::Range visibleRange;
-        double fadeBegin;
-        double fadeEnd;
-        double start;
+        AutoDJTransition::Seconds transition;
     };
 
     Geometry::Range fullRange() const;
@@ -91,9 +87,7 @@ class WAutoDJTransitionTimeline : public QWidget {
     WaveformSignalColors m_signalColors;
     TrackPointer m_pFromTrack;
     TrackPointer m_pToTrack;
-    double m_fadeBegin;
-    double m_fadeEnd;
-    double m_start;
+    AutoDJTransition::Seconds m_transition;
     std::optional<double> m_playPosition;
     // The visible part of the axis, if zoomed in.
     std::optional<Geometry::Range> m_zoomedRange;

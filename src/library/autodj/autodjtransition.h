@@ -14,6 +14,15 @@ struct AutoDJTransition {
     /// The from track and the to track.
     using TrackIds = std::pair<TrackId, TrackId>;
 
+    /// The positions in seconds of the tracks at tempo 1.
+    struct Seconds {
+        double fadeBegin;
+        double fadeEnd;
+        double start;
+
+        bool operator==(const Seconds&) const = default;
+    };
+
     /// Auto DJ ends the fade only while the to track is still playing.
     static constexpr double kMinimumPlaySecondsAfterFade = 0.2;
 
@@ -22,6 +31,12 @@ struct AutoDJTransition {
     mixxx::audio::FramePos fadeBeginPosition;
     mixxx::audio::FramePos fadeEndPosition;
     mixxx::audio::FramePos startPosition;
+
+    static AutoDJTransition fromSeconds(const TrackPointer& pFromTrack,
+            const TrackPointer& pToTrack,
+            const Seconds& seconds);
+    /// Requires tracks with a valid sample rate.
+    Seconds toSeconds(const TrackPointer& pFromTrack, const TrackPointer& pToTrack) const;
 
     TrackIds trackIds() const {
         return {fromTrackId, toTrackId};

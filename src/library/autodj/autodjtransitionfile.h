@@ -5,6 +5,8 @@
 #include <QString>
 #include <optional>
 
+#include "library/autodj/autodjtransition.h"
+
 class TrackCollectionManager;
 
 namespace mixxx {
@@ -13,22 +15,19 @@ namespace mixxx {
 /// differ between libraries, so the file identifies them by their location.
 namespace autodjtransitionfile {
 
-struct Track {
+struct TrackLocation {
     /// The music folder of the library, empty for a track outside of them.
     QString folder;
     /// Relative to the folder, absolute if there is none.
     QString path;
 
-    bool operator==(const Track&) const = default;
+    bool operator==(const TrackLocation&) const = default;
 };
 
-/// Seconds are those of the track at tempo 1.
 struct Transition {
-    Track fromTrack;
-    Track toTrack;
-    double fadeBeginSecond;
-    double fadeEndSecond;
-    double startSecond;
+    TrackLocation fromTrack;
+    TrackLocation toTrack;
+    AutoDJTransition::Seconds seconds;
 
     bool operator==(const Transition&) const = default;
 };

@@ -33,10 +33,6 @@ const QHash<int, QByteArray> kRoleNames = {
 constexpr std::chrono::milliseconds kMergeInterval(1000);
 constexpr int kNeverMerge = -1;
 
-double positionToSecond(mixxx::audio::FramePos position, const TrackPointer& pTrack) {
-    return position.value() / pTrack->getSampleRate();
-}
-
 // The estimated end of a track may lie behind its last frame. Rounding it down
 // keeps a fade that ends at the end within the track that Auto DJ loads.
 mixxx::audio::FramePos lastTrackPosition(const TrackPointer& pTrack) {
@@ -238,17 +234,18 @@ QVariant AutoDJTransitionEditorModel::data(const QModelIndex& index, int role) c
         if (!transition) {
             return QVariant();
         }
+        const AutoDJTransition::Seconds seconds =
+                transition->toSeconds(row.pFromTrack, row.pToTrack);
         if (role == FadeBeginSecondRole || role == FadeBeginKeepingEndSecondRole) {
-            return positionToSecond(transition->fadeBeginPosition, row.pFromTrack);
+            return seconds.fadeBegin;
         }
         if (role == FadeEndSecondRole) {
-            return positionToSecond(transition->fadeEndPosition, row.pFromTrack);
+            return seconds.fadeEnd;
         }
         if (role == FadeLengthSecondRole) {
-            return positionToSecond(transition->fadeEndPosition, row.pFromTrack) -
-                    positionToSecond(transition->fadeBeginPosition, row.pFromTrack);
+            return seconds.fadeEnd - seconds.fadeBegin;
         }
-        return positionToSecond(transition->startPosition, row.pToTrack);
+        return seconds.start;
     }
     case IsCustomRole:
         return customTransition(row).has_value();

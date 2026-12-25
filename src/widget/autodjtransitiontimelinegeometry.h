@@ -4,13 +4,14 @@
 #include <QRectF>
 #include <QSizeF>
 
+#include "library/autodj/autodjtransition.h"
+
 namespace mixxx {
 
 /// Places the two tracks of an Auto DJ transition on one horizontal axis,
 /// the from track in the upper lane and the to track in the lower lane, with
-/// the start of the to track at the fade begin of the from track. Positions
-/// are in seconds of the track at tempo 1, the axis is in seconds of the from
-/// track.
+/// the start of the to track at the fade begin of the from track. The axis is
+/// in seconds of the from track.
 class AutoDJTransitionTimelineGeometry {
   public:
     /// The parts of the timeline that can be dragged.
@@ -32,14 +33,11 @@ class AutoDJTransitionTimelineGeometry {
     /// The part of the axis that shows both tracks.
     static Range fullRange(double fromTrackDuration,
             double toTrackDuration,
-            double fadeBegin,
-            double start);
+            const AutoDJTransition::Seconds& transition);
 
     AutoDJTransitionTimelineGeometry(double fromTrackDuration,
             double toTrackDuration,
-            double fadeBegin,
-            double fadeEnd,
-            double start,
+            const AutoDJTransition::Seconds& transition,
             Range visibleRange,
             const QSizeF& size);
 

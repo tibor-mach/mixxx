@@ -17,26 +17,23 @@ constexpr double kMinimumVisibleSeconds = 5;
 AutoDJTransitionTimelineGeometry::Range AutoDJTransitionTimelineGeometry::fullRange(
         double fromTrackDuration,
         double toTrackDuration,
-        double fadeBegin,
-        double start) {
-    const double toTrackOffset = fadeBegin - start;
+        const AutoDJTransition::Seconds& transition) {
+    const double toTrackOffset = transition.fadeBegin - transition.start;
     return Range{std::min(0.0, toTrackOffset),
             std::max(fromTrackDuration, toTrackOffset + toTrackDuration)};
 }
 
 AutoDJTransitionTimelineGeometry::AutoDJTransitionTimelineGeometry(double fromTrackDuration,
         double toTrackDuration,
-        double fadeBegin,
-        double fadeEnd,
-        double start,
+        const AutoDJTransition::Seconds& transition,
         Range visibleRange,
         const QSizeF& size)
         : m_fromTrackDuration(fromTrackDuration),
           m_toTrackDuration(toTrackDuration),
-          m_fadeBegin(fadeBegin),
-          m_fadeEnd(fadeEnd),
-          m_toTrackOffset(fadeBegin - start),
-          m_fullRange(fullRange(fromTrackDuration, toTrackDuration, fadeBegin, start)),
+          m_fadeBegin(transition.fadeBegin),
+          m_fadeEnd(transition.fadeEnd),
+          m_toTrackOffset(transition.fadeBegin - transition.start),
+          m_fullRange(fullRange(fromTrackDuration, toTrackDuration, transition)),
           m_visibleRange(visibleRange),
           m_size(size),
           m_pixelsPerSecond(0.0) {

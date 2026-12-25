@@ -290,16 +290,12 @@ void DlgAutoDJTransitions::slotUpdateForm() {
     spinBoxStart->setEnabled(editable);
     pushButtonReset->setEnabled(isCustom || isIgnored);
     if (fadeBegin.isValid()) {
-        transitionTimeline->setTransition(m_pFromTrack,
-                m_pToTrack,
-                fadeBegin.toDouble(),
-                fadeEnd.toDouble(),
-                start.toDouble());
+        const AutoDJTransition::Seconds seconds{
+                fadeBegin.toDouble(), fadeEnd.toDouble(), start.toDouble()};
+        transitionTimeline->setTransition(m_pFromTrack, m_pToTrack, seconds);
         m_pPreview->setTransition({m_pFromTrack,
                 m_pToTrack,
-                fadeBegin.toDouble(),
-                fadeEnd.toDouble(),
-                start.toDouble(),
+                seconds,
                 !isCustom &&
                         m_pAutoDJProcessor->getTransitionMode() ==
                                 AutoDJProcessor::TransitionMode::FixedStartCenterSkipSilence});

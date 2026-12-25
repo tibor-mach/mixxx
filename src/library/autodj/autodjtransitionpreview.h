@@ -5,6 +5,7 @@
 
 #include "control/controlproxy.h"
 #include "control/pollingcontrolproxy.h"
+#include "library/autodj/autodjtransition.h"
 #include "library/autodj/track/deckattributes.h"
 #include "track/track_decl.h"
 
@@ -17,13 +18,10 @@ class PlayerManagerInterface;
 class AutoDJTransitionPreview : public QObject {
     Q_OBJECT
   public:
-    /// Positions are in seconds of the track at tempo 1.
     struct Transition {
         TrackPointer pFromTrack;
         TrackPointer pToTrack;
-        double fadeBegin;
-        double fadeEnd;
-        double start;
+        AutoDJTransition::Seconds seconds;
         /// The to track starts with the crossfader in the center.
         bool startCenter;
 

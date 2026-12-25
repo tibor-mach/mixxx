@@ -22,7 +22,10 @@ class AutoDJTransitionPreviewTest : public AutoDJTrackPairTest {
     }
 
     void startAndLoad(double fadeBegin, double fadeEnd, double start, bool startCenter = false) {
-        preview.setTransition({pFirstTrack, pSecondTrack, fadeBegin, fadeEnd, start, startCenter});
+        preview.setTransition({pFirstTrack,
+                pSecondTrack,
+                {fadeBegin, fadeEnd, start},
+                startCenter});
         preview.start();
         EXPECT_FALSE(previewDeck2.play.toBool());
         previewDeck2.fakeTrackLoadedEvent(pFirstTrack);
@@ -102,10 +105,10 @@ TEST_F(AutoDJTransitionPreviewTest, IgnoresPositionFromBeforeSeek) {
 
 TEST_F(AutoDJTransitionPreviewTest, RestartsOnceTransitionStopsChanging) {
     startAndLoad(60, 80, 30);
-    preview.setTransition({pFirstTrack, pSecondTrack, 61, 81, 30, false});
+    preview.setTransition({pFirstTrack, pSecondTrack, {61, 81, 30}, false});
     EXPECT_FALSE(previewDeck2.play.toBool());
     QTest::qWait(200);
-    preview.setTransition({pFirstTrack, pSecondTrack, 62, 82, 30, false});
+    preview.setTransition({pFirstTrack, pSecondTrack, {62, 82, 30}, false});
     QTest::qWait(250);
     EXPECT_FALSE(previewDeck2.play.toBool());
     EXPECT_TRUE(preview.isActive());
@@ -113,12 +116,12 @@ TEST_F(AutoDJTransitionPreviewTest, RestartsOnceTransitionStopsChanging) {
     EXPECT_DOUBLE_EQ(0.57, previewDeck2.playposition.get());
 
     // Stopping it in the meantime keeps it stopped.
-    preview.setTransition({pFirstTrack, pSecondTrack, 63, 83, 30, false});
+    preview.setTransition({pFirstTrack, pSecondTrack, {63, 83, 30}, false});
     preview.stop();
     QTest::qWait(500);
     EXPECT_FALSE(previewDeck2.play.toBool());
 
-    preview.setTransition({pFirstTrack, pSecondTrack, 64, 84, 30, false});
+    preview.setTransition({pFirstTrack, pSecondTrack, {64, 84, 30}, false});
     QTest::qWait(500);
     EXPECT_FALSE(previewDeck2.play.toBool());
 }
@@ -134,7 +137,7 @@ TEST_F(AutoDJTransitionPreviewTest, StopsAtEndOfToTrack) {
 }
 
 TEST_F(AutoDJTransitionPreviewTest, StopsWhileLoading) {
-    preview.setTransition({pFirstTrack, pSecondTrack, 60, 80, 30, false});
+    preview.setTransition({pFirstTrack, pSecondTrack, {60, 80, 30}, false});
     preview.start();
     previewDeck2.fakeTrackLoadedEvent(pFirstTrack);
     preview.stop();
@@ -147,7 +150,7 @@ TEST_F(AutoDJTransitionPreviewTest, StopsWhileLoading) {
 }
 
 TEST_F(AutoDJTransitionPreviewTest, StopsIfTrackFailsToLoad) {
-    preview.setTransition({pFirstTrack, pSecondTrack, 60, 80, 30, false});
+    preview.setTransition({pFirstTrack, pSecondTrack, {60, 80, 30}, false});
     preview.start();
     previewDeck2.fakeTrackLoadedEvent(pFirstTrack);
     EXPECT_TRUE(preview.isActive());

@@ -98,3 +98,13 @@ TEST(AutoDJTransitionTest, FitsTracks) {
     EXPECT_FALSE(transition.fitsTracks(newTrack(mixxx::audio::SampleRate(), 100),
             newTrack(mixxx::audio::SampleRate(48000), 100)));
 }
+
+TEST(AutoDJTransitionTest, Seconds) {
+    const TrackPointer pFromTrack = newTrack(mixxx::audio::SampleRate(96000), 100);
+    const TrackPointer pToTrack = newTrack(mixxx::audio::SampleRate(48000), 100);
+    const AutoDJTransition::Seconds seconds{60, 80.5, 30};
+    const AutoDJTransition transition =
+            AutoDJTransition::fromSeconds(pFromTrack, pToTrack, seconds);
+    EXPECT_EQ(makeTransition(60 * 96000, 80.5 * 96000, 30 * 48000), transition);
+    EXPECT_EQ(seconds, transition.toSeconds(pFromTrack, pToTrack));
+}
