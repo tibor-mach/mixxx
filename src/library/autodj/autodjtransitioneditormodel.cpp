@@ -6,9 +6,11 @@
 #include "library/autodj/autodjprocessor.h"
 #include "library/autodj/track/trackattributes.h"
 #include "library/trackcollection.h"
+#include "library/trackcollectionmanager.h"
 #include "moc_autodjtransitioneditormodel.cpp"
 #include "track/track.h"
 #include "util/fpclassify.h"
+#include "util/string.h"
 
 namespace {
 
@@ -21,6 +23,7 @@ const QHash<int, QByteArray> kRoleNames = {
         {AutoDJTransitionEditorModel::StartSecondRole, "startSecond"},
         {AutoDJTransitionEditorModel::FadeBeginKeepingEndSecondRole, "fadeBeginKeepingEndSecond"},
         {AutoDJTransitionEditorModel::IsCustomRole, "isCustom"},
+        {AutoDJTransitionEditorModel::IsIgnoredRole, "isIgnored"},
         {AutoDJTransitionEditorModel::IsCurrentRole, "isCurrent"},
 };
 
@@ -112,15 +115,16 @@ AutoDJTransition editedTransition(const AutoDJTransition& transition,
 
 AutoDJTransitionEditorModel::AutoDJTransitionEditorModel(QObject* pParent,
         AutoDJProcessor* pAutoDJProcessor,
-        TrackCollection* pTrackCollection)
+        TrackCollectionManager* pTrackCollectionManager)
         : QAbstractListModel(pParent),
           m_pAutoDJProcessor(pAutoDJProcessor),
-          m_pTrackCollection(pTrackCollection),
+          m_pTrackCollectionManager(pTrackCollectionManager),
+          m_pTrackCollection(pTrackCollectionManager->internalCollection()),
+          m_source(Source::Queue),
           m_rows(currentRows()),
           m_savingDeferred(false) {
     // Auto DJ recalculates the queue duration whenever an input of the
-    // transitions changes: the queue, the transition mode or time, a track or
-    // a custom transition.
+    // transitions changes: the queue, the transition mode or time, or a track.
     connect(m_pAutoDJProcessor,
             &AutoDJProcessor::queueDurationChanged,
             this,
@@ -131,6 +135,16 @@ AutoDJTransitionEditorModel::AutoDJTransitionEditorModel(QObject* pParent,
             &AutoDJTransitionEditorModel::slotUpdateRows);
     connect(m_pAutoDJProcessor,
             &AutoDJProcessor::autoDJStateChanged,
+            this,
+            &AutoDJTransitionEditorModel::slotUpdateRows);
+    // Auto DJ does not care about custom transitions while they are switched
+    // off, nor about tracks outside of the queue.
+    connect(m_pTrackCollection,
+            &TrackCollection::autoDJTransitionChanged,
+            this,
+            &AutoDJTransitionEditorModel::slotUpdateTransitions);
+    connect(m_pTrackCollection,
+            &TrackCollection::tracksRemoved,
             this,
             &AutoDJTransitionEditorModel::slotUpdateRows);
 }
@@ -177,6 +191,11 @@ QVariant AutoDJTransitionEditorModel::data(const QModelIndex& index, int role) c
     }
     case IsCustomRole:
         return customTransition(row).has_value();
+    case IsIgnoredRole:
+        return !customTransition(row) &&
+                m_pTrackCollection->getAutoDJTransitionDAO()
+                        .getTransition(row.pFromTrack->getId(), row.pToTrack->getId())
+                        .has_value();
     case IsCurrentRole:
         return row.isCurrent;
     default:
@@ -212,12 +231,17 @@ bool AutoDJTransitionEditorModel::setData(
         emit dataChanged(this->index(0), this->index(rowCount() - 1));
         return true;
     }
-    // Auto DJ notifies about the change, see slotUpdateTransitions().
+    // The track collection notifies about the change, see slotUpdateTransitions().
     return m_pTrackCollection->saveAutoDJTransition(edited);
 }
 
 QHash<int, QByteArray> AutoDJTransitionEditorModel::roleNames() const {
     return kRoleNames;
+}
+
+void AutoDJTransitionEditorModel::setSource(Source source) {
+    m_source = source;
+    slotUpdateRows();
 }
 
 void AutoDJTransitionEditorModel::deferSaving() {
@@ -290,6 +314,10 @@ void AutoDJTransitionEditorModel::slotUpdateTransitions() {
 }
 
 QList<AutoDJTransitionEditorModel::Row> AutoDJTransitionEditorModel::currentRows() const {
+    return m_source == Source::Queue ? queueRows() : savedRows();
+}
+
+QList<AutoDJTransitionEditorModel::Row> AutoDJTransitionEditorModel::queueRows() const {
     // The tracks in the order that Auto DJ plays them. The track on the to
     // deck usually waits at the top of the queue.
     TrackPointerList tracks;
@@ -308,6 +336,31 @@ QList<AutoDJTransitionEditorModel::Row> AutoDJTransitionEditorModel::currentRows
     for (qsizetype i = 1; i < tracks.size(); i++) {
         rows.append(Row{tracks.at(i - 1), tracks.at(i), i == 1 && pFromTrack != nullptr});
     }
+    return rows;
+}
+
+QList<AutoDJTransitionEditorModel::Row> AutoDJTransitionEditorModel::savedRows() const {
+    QList<Row> rows;
+    const QList<AutoDJTransition> transitions =
+            m_pTrackCollection->getAutoDJTransitionDAO().getTransitions();
+    for (const auto& transition : transitions) {
+        TrackPointer pFromTrack = m_pTrackCollectionManager->getTrackById(transition.fromTrackId);
+        TrackPointer pToTrack = m_pTrackCollectionManager->getTrackById(transition.toTrackId);
+        if (pFromTrack && pToTrack) {
+            rows.append(Row{pFromTrack, pToTrack, false});
+        }
+    }
+    const mixxx::StringCollator collator;
+    std::stable_sort(rows.begin(),
+            rows.end(),
+            [&collator](const Row& lhs, const Row& rhs) {
+                const int fromTrackOrder = collator.compare(
+                        lhs.pFromTrack->getInfo(), rhs.pFromTrack->getInfo());
+                return fromTrackOrder < 0 ||
+                        (fromTrackOrder == 0 &&
+                                collator.compare(lhs.pToTrack->getInfo(),
+                                        rhs.pToTrack->getInfo()) < 0);
+            });
     return rows;
 }
 

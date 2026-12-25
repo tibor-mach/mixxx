@@ -1,5 +1,6 @@
 #include "library/dao/autodjtransitiondao.h"
 
+#include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
 #include <QSqlQuery>
@@ -97,6 +98,17 @@ TEST_F(AutoDJTransitionDAOTest, PairsAreOrdered) {
     EXPECT_EQ(forward, dao().getTransition(m_trackId1, m_trackId2));
     EXPECT_EQ(backward, dao().getTransition(m_trackId2, m_trackId1));
     EXPECT_EQ(repeat, dao().getTransition(m_trackId1, m_trackId1));
+}
+
+TEST_F(AutoDJTransitionDAOTest, GetTransitions) {
+    EXPECT_TRUE(dao().getTransitions().isEmpty());
+
+    const auto forward = newTransition(m_trackId1, m_trackId2, 1000.0);
+    const auto backward = newTransition(m_trackId2, m_trackId1, 2000.0);
+    ASSERT_TRUE(dao().saveTransition(forward));
+    ASSERT_TRUE(dao().saveTransition(backward));
+
+    EXPECT_THAT(dao().getTransitions(), testing::UnorderedElementsAre(forward, backward));
 }
 
 TEST_F(AutoDJTransitionDAOTest, DeleteTransition) {

@@ -31,7 +31,7 @@ DlgAutoDJ::DlgAutoDJ(WLibrary* parent,
           Ui::DlgAutoDJ(),
           m_pConfig(pConfig),
           m_pAutoDJProcessor(pProcessor),
-          m_pTrackCollection(pLibrary->trackCollectionManager()->internalCollection()),
+          m_pTrackCollectionManager(pLibrary->trackCollectionManager()),
           m_pTrackTableView(new WTrackTableView(this,
                   m_pConfig,
                   pLibrary,
@@ -148,7 +148,8 @@ DlgAutoDJ::DlgAutoDJ(WLibrary* parent,
             "Adds a random track from track sources (crates) to the Auto DJ queue.\n"
             "If no track sources are configured, the track is added from the library instead.");
     QString transitionsBtnTooltip = tr(
-            "Edit the transitions between the tracks in the Auto DJ queue");
+            "Edit the transitions between the tracks in the Auto DJ queue\n"
+            "or all saved transitions");
     QString customTransitionsBtnTooltip = tr(
             "Use the custom transitions\n"
             "\n"
@@ -321,7 +322,7 @@ void DlgAutoDJ::slotShowTransitions() {
         // A dialog of the main window doesn't keep Mixxx running when the
         // main window is closed. The main window has no skin style sheet.
         m_pTransitionsDialog = new DlgAutoDJTransitions(
-                window(), m_pAutoDJProcessor, m_pTrackCollection, m_overviewSignalColors);
+                window(), m_pAutoDJProcessor, m_pTrackCollectionManager, m_overviewSignalColors);
         m_pTransitionsDialog->setAttribute(Qt::WA_DeleteOnClose);
     }
     m_pTransitionsDialog->show();

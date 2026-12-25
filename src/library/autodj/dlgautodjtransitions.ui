@@ -24,16 +24,37 @@
        <property name="childrenCollapsible">
         <bool>false</bool>
        </property>
-       <widget class="QListView" name="listViewTransitions">
+       <widget class="QWidget" name="widgetTransitions">
         <property name="sizePolicy">
          <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
           <horstretch>0</horstretch>
           <verstretch>1</verstretch>
          </sizepolicy>
         </property>
-        <property name="editTriggers">
-         <set>QAbstractItemView::NoEditTriggers</set>
-        </property>
+        <layout class="QVBoxLayout" name="verticalLayoutTransitions">
+         <property name="leftMargin">
+          <number>0</number>
+         </property>
+         <property name="topMargin">
+          <number>0</number>
+         </property>
+         <property name="rightMargin">
+          <number>0</number>
+         </property>
+         <property name="bottomMargin">
+          <number>0</number>
+         </property>
+         <item>
+          <widget class="QComboBox" name="comboBoxSource"/>
+         </item>
+         <item>
+          <widget class="QListView" name="listViewTransitions">
+           <property name="editTriggers">
+            <set>QAbstractItemView::NoEditTriggers</set>
+           </property>
+          </widget>
+         </item>
+        </layout>
        </widget>
        <widget class="WAutoDJTransitionTimeline" name="transitionTimeline">
         <property name="sizePolicy">

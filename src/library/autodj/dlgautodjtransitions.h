@@ -8,20 +8,22 @@
 
 class AutoDJProcessor;
 class AutoDJTransitionEditorModel;
-class TrackCollection;
+class TrackCollectionManager;
 class WaveformSignalColors;
 
-/// Edits the transitions between the tracks that Auto DJ plays next.
+/// Edits the transitions between the tracks that Auto DJ plays next, or all
+/// saved ones.
 class DlgAutoDJTransitions : public QDialog, public Ui::DlgAutoDJTransitions {
     Q_OBJECT
   public:
     DlgAutoDJTransitions(QWidget* pParent,
             AutoDJProcessor* pAutoDJProcessor,
-            TrackCollection* pTrackCollection,
+            TrackCollectionManager* pTrackCollectionManager,
             const WaveformSignalColors& signalColors);
     ~DlgAutoDJTransitions() override = default;
 
   private slots:
+    void slotSourceChanged();
     void slotCurrentChanged(const QModelIndex& current);
     void slotRowsAboutToBeRemoved();
     void slotRowsChanged();
