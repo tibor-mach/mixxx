@@ -620,6 +620,7 @@ WLibrarySidebar::branch:open:!has-children:has-siblings:selected {
 
 QPushButton#pushButtonAutoDJ:checked,
 QPushButton#pushButtonRepeatPlaylist:checked,
+QPushButton#pushButtonCustomTransitions:checked,
 QPushButton#pushButtonAnalyze:checked,
 QPushButton#pushButtonRecording:checked {
   /* checkbuttons in active state */
@@ -631,6 +632,7 @@ QPushButton#pushButtonRecording:checked {
 
 QPushButton#pushButtonAutoDJ:checked:hover,
 QPushButton#pushButtonRepeatPlaylist:checked:hover,
+QPushButton#pushButtonCustomTransitions:checked:hover,
 QPushButton#pushButtonAnalyze:checked:hover,
 QPushButton#pushButtonRecording:checked:hover {
   /* checkbuttons hovered over in "active" state */

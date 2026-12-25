@@ -79,6 +79,11 @@ class DeckAttributes : public TrackOrDeckAttributes {
 
     TrackPointer getLoadedTrack() const override;
 
+    /// Publishes the part of the track that takes part in the next transition,
+    /// for display on the waveforms. Invalid positions clear it.
+    void setTransitionRange(mixxx::audio::FramePos startPosition,
+            mixxx::audio::FramePos endPosition);
+
   signals:
     void playChanged(DeckAttributes* pDeck, bool playing);
     void playPositionChanged(DeckAttributes* pDeck, double playPosition);
@@ -122,5 +127,7 @@ class DeckAttributes : public TrackOrDeckAttributes {
     ControlProxy m_trackSamples;
     ControlProxy m_sampleRate;
     ControlProxy m_rateRatio;
+    ControlProxy m_transitionStartPos;
+    ControlProxy m_transitionEndPos;
     BaseTrackPlayer* m_pPlayer;
 };

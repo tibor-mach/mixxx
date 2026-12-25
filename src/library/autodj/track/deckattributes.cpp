@@ -19,6 +19,8 @@ DeckAttributes::DeckAttributes(int index,
           m_trackSamples(group, "track_samples"),
           m_sampleRate(group, "track_samplerate"),
           m_rateRatio(group, "rate_ratio"),
+          m_transitionStartPos(group, "autodj_transition_start_position"),
+          m_transitionEndPos(group, "autodj_transition_end_position"),
           m_pPlayer(pPlayer) {
     connect(m_pPlayer, &BaseTrackPlayer::newTrackLoaded, this, &DeckAttributes::slotTrackLoaded);
     connect(m_pPlayer, &BaseTrackPlayer::loadingTrack, this, &DeckAttributes::slotLoadingTrack);
@@ -34,6 +36,12 @@ DeckAttributes::DeckAttributes(int index,
 }
 
 DeckAttributes::~DeckAttributes() {
+}
+
+void DeckAttributes::setTransitionRange(mixxx::audio::FramePos startPosition,
+        mixxx::audio::FramePos endPosition) {
+    m_transitionStartPos.set(startPosition.toEngineSamplePosMaybeInvalid());
+    m_transitionEndPos.set(endPosition.toEngineSamplePosMaybeInvalid());
 }
 
 void DeckAttributes::slotPlayChanged(double v) {

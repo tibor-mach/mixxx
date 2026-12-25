@@ -217,6 +217,8 @@ class BaseTrackPlayerImpl : public BaseTrackPlayer {
     std::unique_ptr<ControlObject> m_pTimeElapsed;
     std::unique_ptr<ControlObject> m_pTimeRemaining;
     std::unique_ptr<ControlObject> m_pEndOfTrack;
+    std::unique_ptr<ControlObject> m_pAutoDJTransitionStart;
+    std::unique_ptr<ControlObject> m_pAutoDJTransitionEnd;
 
     std::unique_ptr<ControlPushButton> m_pShiftCuesEarlier;
     std::unique_ptr<ControlPushButton> m_pShiftCuesEarlierSmall;

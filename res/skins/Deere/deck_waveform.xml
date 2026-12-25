@@ -123,6 +123,20 @@
           <Color>#0000FF</Color>
           <TextColor>#FFFFFF</TextColor>
         </Mark>
+        <!-- Auto DJ transition -->
+        <MarkRange>
+          <StartControl>autodj_transition_start_position</StartControl>
+          <EndControl>autodj_transition_end_position</EndControl>
+          <Color>#FFD000</Color>
+          <Opacity>0.6</Opacity>
+        </MarkRange>
+        <Mark>
+          <Control>autodj_transition_start_position</Control>
+          <Text>MIX</Text>
+          <Align>bottom|right</Align>
+          <Color>#FFD000</Color>
+          <TextColor>#000000</TextColor>
+        </Mark>
         <!--
         The hotcues not represented by a button in the current skin show only in the waveform under two circumstances:
         - if a MIDI device which supports more hotcues than buttons are in the current skin has them activated

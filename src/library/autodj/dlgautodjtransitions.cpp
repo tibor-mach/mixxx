@@ -68,6 +68,40 @@ DlgAutoDJTransitions::DlgAutoDJTransitions(QWidget* pParent,
     connect(spinBoxStart, &QDoubleSpinBox::valueChanged, this, [this](double second) {
         setPosition(AutoDJTransitionEditorModel::StartSecondRole, second);
     });
+    // A drag would save on every mouse move, so it saves once at the end.
+    connect(transitionTimeline,
+            &WAutoDJTransitionTimeline::dragStarted,
+            m_pModel.get(),
+            &AutoDJTransitionEditorModel::deferSaving);
+    connect(transitionTimeline, &WAutoDJTransitionTimeline::fadeMoved, this, [this](double second) {
+        setPosition(AutoDJTransitionEditorModel::FadeBeginSecondRole, second);
+    });
+    connect(transitionTimeline,
+            &WAutoDJTransitionTimeline::fadeBeginMoved,
+            this,
+            [this](double second) {
+                setPosition(AutoDJTransitionEditorModel::FadeBeginKeepingEndSecondRole, second);
+            });
+    connect(transitionTimeline,
+            &WAutoDJTransitionTimeline::fadeEndMoved,
+            this,
+            [this](double second) {
+                setPosition(AutoDJTransitionEditorModel::FadeEndSecondRole, second);
+            });
+    connect(transitionTimeline,
+            &WAutoDJTransitionTimeline::toTrackMoved,
+            this,
+            [this](double second) {
+                setPosition(AutoDJTransitionEditorModel::StartSecondRole, second);
+            });
+    connect(transitionTimeline,
+            &WAutoDJTransitionTimeline::dragFinished,
+            m_pModel.get(),
+            &AutoDJTransitionEditorModel::submit);
+    connect(transitionTimeline,
+            &WAutoDJTransitionTimeline::dragCanceled,
+            m_pModel.get(),
+            &AutoDJTransitionEditorModel::revert);
     connect(pushButtonReset,
             &QPushButton::clicked,
             this,

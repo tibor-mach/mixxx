@@ -1838,6 +1838,8 @@ add_library(
   src/waveform/widgets/waveformwidgetabstract.cpp
   src/waveform/widgets/glwaveformwidgetabstract.cpp
   src/waveform/widgets/glvsynctestwidget.cpp
+  src/widget/autodjtransitionsnapping.cpp
+  src/widget/autodjtransitiontimelinegeometry.cpp
   src/widget/controlwidgetconnection.cpp
   src/widget/findonwebmenufactory.cpp
   src/widget/findonweblast.cpp
@@ -3024,6 +3026,7 @@ if(BUILD_TESTING)
     src/test/autodjprocessor_test.cpp
     src/test/autodjtransition_test.cpp
     src/test/autodjtransitiondao_test.cpp
+    src/test/autodjtransitionsnapping_test.cpp
     src/test/autodjtransitiontimelinegeometry_test.cpp
     src/test/basetrackcache_test.cpp
     src/test/beatgridtest.cpp

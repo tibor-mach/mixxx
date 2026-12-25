@@ -323,6 +323,14 @@ BaseTrackPlayerImpl::BaseTrackPlayerImpl(
     m_pTimeRemaining = std::make_unique<ControlObject>(ConfigKey(getGroup(), "time_remaining"));
     m_pEndOfTrack = std::make_unique<ControlObject>(ConfigKey(getGroup(), "end_of_track"));
 
+    // Set by AutoDJProcessor
+    m_pAutoDJTransitionStart = std::make_unique<ControlObject>(
+            ConfigKey(getGroup(), "autodj_transition_start_position"));
+    m_pAutoDJTransitionStart->set(Cue::kNoPosition);
+    m_pAutoDJTransitionEnd = std::make_unique<ControlObject>(
+            ConfigKey(getGroup(), "autodj_transition_end_position"));
+    m_pAutoDJTransitionEnd->set(Cue::kNoPosition);
+
     m_pReplayGain = make_parented<ControlProxy>(getGroup(), "replaygain", this);
     m_pPlay = make_parented<ControlProxy>(getGroup(), "play", this);
     m_pPlay->connectValueChanged(this, &BaseTrackPlayerImpl::slotPlayToggled);

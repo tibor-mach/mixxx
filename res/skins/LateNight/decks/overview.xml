@@ -117,5 +117,21 @@
       <Color><Variable name="IntroOutroColor"/></Color>
       <TextColor>#FFFFFF</TextColor>
     </Mark>
+    <!-- Auto DJ transition -->
+    <MarkRange>
+      <StartControl>autodj_transition_start_position</StartControl>
+      <EndControl>autodj_transition_end_position</EndControl>
+      <Color><Variable name="AutoDJTransitionColor"/></Color>
+      <Opacity>0.6</Opacity>
+      <DurationTextColor>#ffffff</DurationTextColor>
+      <DurationTextLocation>after</DurationTextLocation>
+    </MarkRange>
+    <Mark>
+      <Control>autodj_transition_start_position</Control>
+      <Text>MIX</Text>
+      <Align>bottom|right</Align>
+      <Color><Variable name="AutoDJTransitionColor"/></Color>
+      <TextColor>#000000</TextColor>
+    </Mark>
   </Overview>
 </Template>
