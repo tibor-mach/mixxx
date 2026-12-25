@@ -321,9 +321,9 @@ void DlgAutoDJ::fadeNowButton(bool) {
 
 void DlgAutoDJ::slotShowTransitions() {
     if (!m_pTransitionsDialog) {
-        // A dialog of the main window doesn't keep Mixxx running when the
-        // main window is closed. The main window has no skin style sheet.
-        m_pTransitionsDialog = new DlgAutoDJTransitions(window(),
+        // Within the library the dialog gets the style of the skin, but not that
+        // of the buttons above the queue.
+        m_pTransitionsDialog = new DlgAutoDJTransitions(parentWidget(),
                 m_pConfig,
                 m_pAutoDJProcessor,
                 m_pTrackCollectionManager,
