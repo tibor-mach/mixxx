@@ -9,15 +9,25 @@
 
 class AutoDJProcessor;
 class TrackCollection;
+class TrackCollectionManager;
 
-/// Lists the transitions between consecutive Auto DJ tracks: the transition
-/// between the decks, if any, followed by those of the queue. Each row shows
-/// the effective transition of its pair of tracks, i.e. the custom transition
-/// if one is stored and fits the tracks, otherwise the automatic one. Setting
-/// a position stores a custom transition for the pair at once.
+/// Lists the transitions between consecutive Auto DJ tracks, or those of all
+/// pairs with a stored custom transition. Each row shows the effective
+/// transition of its pair of tracks, i.e. the custom transition if one is
+/// stored and fits the tracks, otherwise the automatic one. Setting a position
+/// stores a custom transition for the pair at once.
 class AutoDJTransitionEditorModel : public QAbstractListModel {
     Q_OBJECT
   public:
+    enum class Source {
+        /// The transition between the decks, if any, followed by those of the
+        /// queue.
+        Queue,
+        /// All stored transitions, sorted by their tracks.
+        Saved,
+    };
+    Q_ENUM(Source)
+
     enum Roles {
         FromTrackRole = Qt::UserRole + 1,
         ToTrackRole,
@@ -32,15 +42,19 @@ class AutoDJTransitionEditorModel : public QAbstractListModel {
         /// its place next to the from track, so that the start moves along.
         FadeBeginKeepingEndSecondRole,
         IsCustomRole,
+        /// A custom transition is stored, but does not fit the tracks, so that
+        /// Auto DJ ignores it.
+        IsIgnoredRole,
         /// The transition between the decks, which Auto DJ performs next or
         /// is performing. A change during the fade applies the next time.
+        /// Only known for the transitions of the queue.
         IsCurrentRole,
     };
     Q_ENUM(Roles)
 
     AutoDJTransitionEditorModel(QObject* pParent,
             AutoDJProcessor* pAutoDJProcessor,
-            TrackCollection* pTrackCollection);
+            TrackCollectionManager* pTrackCollectionManager);
     ~AutoDJTransitionEditorModel() override = default;
 
     int rowCount(const QModelIndex& parent = QModelIndex()) const override;
@@ -50,6 +64,8 @@ class AutoDJTransitionEditorModel : public QAbstractListModel {
             int role = Qt::EditRole) override;
     QHash<int, QByteArray> roleNames() const override;
 
+    Q_INVOKABLE void setSource(AutoDJTransitionEditorModel::Source source);
+
     /// Keeps the following edits unsaved until submit() saves or revert()
     /// discards them, e.g. while the user drags a position.
     Q_INVOKABLE void deferSaving();
@@ -57,7 +73,8 @@ class AutoDJTransitionEditorModel : public QAbstractListModel {
     void revert() override;
 
     /// Deletes the custom transition of the given row, so that Auto DJ uses
-    /// the automatic transition for its pair again.
+    /// the automatic transition for its pair again. Removes the row if only
+    /// stored transitions are listed.
     Q_INVOKABLE bool resetToAutomatic(int row);
 
   private slots:
@@ -74,11 +91,15 @@ class AutoDJTransitionEditorModel : public QAbstractListModel {
     };
 
     QList<Row> currentRows() const;
+    QList<Row> queueRows() const;
+    QList<Row> savedRows() const;
     std::optional<AutoDJTransition> customTransition(const Row& row) const;
     std::optional<AutoDJTransition> effectiveTransition(const Row& row) const;
 
     AutoDJProcessor* m_pAutoDJProcessor;
+    TrackCollectionManager* m_pTrackCollectionManager;
     TrackCollection* m_pTrackCollection;
+    Source m_source;
     QList<Row> m_rows;
     bool m_savingDeferred;
     std::optional<AutoDJTransition> m_unsavedTransition;

@@ -14,7 +14,7 @@
 
 class DlgAutoDJTransitions;
 class PlaylistTableModel;
-class TrackCollection;
+class TrackCollectionManager;
 class WLibrary;
 class WTrackTableView;
 class Library;
@@ -86,7 +86,7 @@ class DlgAutoDJ : public QWidget, public Ui::DlgAutoDJ, public LibraryView {
     const UserSettingsPointer m_pConfig;
 
     AutoDJProcessor* const m_pAutoDJProcessor;
-    TrackCollection* const m_pTrackCollection;
+    TrackCollectionManager* const m_pTrackCollectionManager;
     WTrackTableView* const m_pTrackTableView;
     const bool m_bShowButtonText;
     const WaveformSignalColors m_overviewSignalColors;

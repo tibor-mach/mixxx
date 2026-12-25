@@ -1,6 +1,7 @@
 #include "library/autodj/dlgautodjtransitions.h"
 
 #include <QStyledItemDelegate>
+#include <algorithm>
 
 #include "library/autodj/autodjprocessor.h"
 #include "library/autodj/autodjtransitioneditormodel.h"
@@ -10,7 +11,7 @@
 
 namespace {
 
-/// Marks the pairs with a custom transition.
+/// Marks the pairs with a custom transition, grayed out if Auto DJ ignores it.
 class TransitionDelegate : public QStyledItemDelegate {
   public:
     using QStyledItemDelegate::QStyledItemDelegate;
@@ -18,8 +19,13 @@ class TransitionDelegate : public QStyledItemDelegate {
   protected:
     void initStyleOption(QStyleOptionViewItem* pOption, const QModelIndex& index) const override {
         QStyledItemDelegate::initStyleOption(pOption, index);
-        setCustomTransitionIcon(
-                pOption, index.data(AutoDJTransitionEditorModel::IsCustomRole).toBool());
+        const bool isIgnored =
+                index.data(AutoDJTransitionEditorModel::IsIgnoredRole).toBool();
+        setCustomTransitionIcon(pOption,
+                isIgnored ||
+                        index.data(AutoDJTransitionEditorModel::IsCustomRole).toBool(),
+                isIgnored ? pOption->palette.color(QPalette::Disabled, QPalette::Text)
+                          : QColor());
     }
 };
 
@@ -36,12 +42,12 @@ void setTime(QDoubleSpinBox* pSpinBox, double second, double maximum) {
 
 DlgAutoDJTransitions::DlgAutoDJTransitions(QWidget* pParent,
         AutoDJProcessor* pAutoDJProcessor,
-        TrackCollection* pTrackCollection,
+        TrackCollectionManager* pTrackCollectionManager,
         const WaveformSignalColors& signalColors)
         : QDialog(pParent),
           m_pAutoDJProcessor(pAutoDJProcessor),
           m_pModel(make_parented<AutoDJTransitionEditorModel>(
-                  this, pAutoDJProcessor, pTrackCollection)),
+                  this, pAutoDJProcessor, pTrackCollectionManager)),
           m_followCurrentIndex(true) {
     setupUi(this);
     transitionTimeline->setSignalColors(signalColors);
@@ -71,6 +77,14 @@ DlgAutoDJTransitions::DlgAutoDJTransitions(QWidget* pParent,
             &QItemSelectionModel::currentChanged,
             this,
             &DlgAutoDJTransitions::slotCurrentChanged);
+    comboBoxSource->addItem(tr("Auto DJ queue"),
+            QVariant::fromValue(AutoDJTransitionEditorModel::Source::Queue));
+    comboBoxSource->addItem(tr("All saved transitions"),
+            QVariant::fromValue(AutoDJTransitionEditorModel::Source::Saved));
+    connect(comboBoxSource,
+            &QComboBox::currentIndexChanged,
+            this,
+            &DlgAutoDJTransitions::slotSourceChanged);
     connect(m_pAutoDJProcessor,
             &AutoDJProcessor::autoDJStateChanged,
             this,
@@ -131,6 +145,14 @@ DlgAutoDJTransitions::DlgAutoDJTransitions(QWidget* pParent,
     slotUpdateForm();
 }
 
+void DlgAutoDJTransitions::slotSourceChanged() {
+    m_pModel->setSource(
+            comboBoxSource->currentData().value<AutoDJTransitionEditorModel::Source>());
+    if (selectedRow() < 0) {
+        listViewTransitions->setCurrentIndex(m_pModel->index(0));
+    }
+}
+
 void DlgAutoDJTransitions::slotCurrentChanged(const QModelIndex& current) {
     if (!m_followCurrentIndex) {
         return;
@@ -161,6 +183,7 @@ void DlgAutoDJTransitions::slotUpdateForm() {
     const bool editable = fadeBegin.isValid() && m_pFromTrack->getId().isValid() &&
             m_pToTrack->getId().isValid();
     const bool isCustom = index.data(AutoDJTransitionEditorModel::IsCustomRole).toBool();
+    const bool isIgnored = index.data(AutoDJTransitionEditorModel::IsIgnoredRole).toBool();
 
     labelFromTrack->setText(index.isValid() ? m_pFromTrack->getInfo() : QString());
     labelToTrack->setText(index.isValid() ? m_pToTrack->getInfo() : QString());
@@ -172,7 +195,7 @@ void DlgAutoDJTransitions::slotUpdateForm() {
     spinBoxFadeBegin->setEnabled(editable);
     spinBoxFadeLength->setEnabled(editable);
     spinBoxStart->setEnabled(editable);
-    pushButtonReset->setEnabled(editable && isCustom);
+    pushButtonReset->setEnabled(isCustom || isIgnored);
     if (fadeBegin.isValid()) {
         transitionTimeline->setTransition(m_pFromTrack,
                 m_pToTrack,
@@ -184,7 +207,11 @@ void DlgAutoDJTransitions::slotUpdateForm() {
     }
 
     QString status;
-    if (editable) {
+    if (editable && isIgnored) {
+        status = tr(
+                "The custom transition does not fit the tracks. Auto DJ "
+                "uses its fade mode instead.");
+    } else if (editable) {
         status = isCustom ? tr("Custom transition.")
                           : tr("Automatic transition of the Auto DJ fade mode.");
     } else if (fadeBegin.isValid()) {
@@ -212,6 +239,11 @@ void DlgAutoDJTransitions::slotResetToAutomatic() {
     const int row = selectedRow();
     if (row >= 0) {
         m_pModel->resetToAutomatic(row);
+    }
+    // Continue with the next pair if this one is no longer listed.
+    if (selectedRow() < 0) {
+        listViewTransitions->setCurrentIndex(
+                m_pModel->index(std::min(row, m_pModel->rowCount() - 1)));
     }
 }
 

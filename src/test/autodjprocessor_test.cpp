@@ -2666,7 +2666,7 @@ TEST_F(AutoDJProcessorTest, CurrentTransitionTracks) {
 class AutoDJTransitionEditorModelTest : public AutoDJProcessorTest {
   protected:
     AutoDJTransitionEditorModelTest()
-            : model(nullptr, pProcessor.data(), internalCollection()) {
+            : model(nullptr, pProcessor.data(), trackCollectionManager()) {
         // The mock only records the state changes, which the model needs.
         ON_CALL(*pProcessor, emitAutoDJStateChanged(_))
                 .WillByDefault([this](AutoDJProcessor::AutoDJState state) {
@@ -2922,10 +2922,12 @@ TEST_F(AutoDJTransitionEditorModelTest, IgnoreUnfitCustomTransition) {
     pAutoDJTableModel->appendTrack(pSecondTrack->getId());
 
     EXPECT_FALSE(dataAt(0, AutoDJTransitionEditorModel::IsCustomRole).toBool());
+    EXPECT_TRUE(dataAt(0, AutoDJTransitionEditorModel::IsIgnoredRole).toBool());
     expectTransitionAt(0, 90, 100, 0);
     // An edit starts from the automatic transition.
     ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::StartSecondRole, 30));
     EXPECT_TRUE(dataAt(0, AutoDJTransitionEditorModel::IsCustomRole).toBool());
+    EXPECT_FALSE(dataAt(0, AutoDJTransitionEditorModel::IsIgnoredRole).toBool());
     expectTransitionAt(0, 90, 100, 30);
 }
 
@@ -3031,6 +3033,81 @@ TEST_F(AutoDJTransitionEditorModelTest, TransitionModeChange) {
     expectTransitionAt(0, 80, 100, 0);
 }
 
+TEST_F(AutoDJTransitionEditorModelTest, SavedTransitions) {
+    TrackPointer pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pSecondTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFirstTrack && pSecondTrack);
+    pFirstTrack->setArtist(QStringLiteral("artist b"));
+    pSecondTrack->setArtist(QStringLiteral("Artist A"));
+    saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
+    saveCustomTransition(pFirstTrack, pFirstTrack, 50, 70, 20);
+    EXPECT_EQ(0, model.rowCount());
+
+    // Sorted by the from track, then by the to track.
+    model.setSource(AutoDJTransitionEditorModel::Source::Saved);
+    ASSERT_EQ(2, model.rowCount());
+    expectTransitionAt(0, 60, 80, 30);
+    expectTransitionAt(1, 50, 70, 20);
+    saveCustomTransition(pSecondTrack, pFirstTrack, 40, 60, 10);
+    ASSERT_EQ(3, model.rowCount());
+    EXPECT_EQ(pSecondTrack,
+            dataAt(0, AutoDJTransitionEditorModel::FromTrackRole)
+                    .value<TrackPointer>());
+    EXPECT_EQ(pFirstTrack,
+            dataAt(0, AutoDJTransitionEditorModel::ToTrackRole)
+                    .value<TrackPointer>());
+    expectTransitionAt(0, 40, 60, 10);
+
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::StartSecondRole, 15));
+    ASSERT_EQ(3, model.rowCount());
+    expectTransitionAt(0, 40, 60, 15);
+    ASSERT_TRUE(model.resetToAutomatic(0));
+    ASSERT_EQ(2, model.rowCount());
+    expectTransitionAt(0, 60, 80, 30);
+
+    trackCollectionManager()->purgeTracks({TrackRef::fromFilePath(
+            pSecondTrack->getLocation(), pSecondTrack->getId())});
+    ASSERT_EQ(1, model.rowCount());
+    expectTransitionAt(0, 50, 70, 20);
+
+    model.setSource(AutoDJTransitionEditorModel::Source::Queue);
+    EXPECT_EQ(0, model.rowCount());
+}
+
+TEST_F(AutoDJTransitionEditorModelTest, SavedTransitionOfCurrentPair) {
+    TrackPointer pFromTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pToTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFromTrack && pToTrack);
+    saveCustomTransition(pFromTrack, pToTrack, 60, 80, 30);
+    enableAutoDJAndLoadNextTrack(pFromTrack, pToTrack);
+    model.setSource(AutoDJTransitionEditorModel::Source::Saved);
+    ASSERT_EQ(1, model.rowCount());
+
+    // An edit applies at once, like that of a queue transition.
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::StartSecondRole, 40));
+    EXPECT_DOUBLE_EQ(0.4, deck2.playposition.get());
+    model.setSource(AutoDJTransitionEditorModel::Source::Queue);
+    ASSERT_EQ(1, model.rowCount());
+    EXPECT_TRUE(dataAt(0, AutoDJTransitionEditorModel::IsCurrentRole).toBool());
+    expectTransitionAt(0, 60, 80, 40);
+}
+
+TEST_F(AutoDJTransitionEditorModelTest, CustomTransitionsSwitchedOff) {
+    TrackPointer pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pSecondTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFirstTrack && pSecondTrack);
+    saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(pFirstTrack->getId());
+    pAutoDJTableModel->appendTrack(pSecondTrack->getId());
+    pProcessor->setCustomTransitionsEnabled(false);
+
+    // Auto DJ ignores the change, but views must update.
+    QSignalSpy dataChangedSpy(&model, &QAbstractItemModel::dataChanged);
+    ASSERT_TRUE(model.resetToAutomatic(0));
+    EXPECT_FALSE(dataChangedSpy.isEmpty());
+}
+
 // The dialog binds to the editor model, so its tests share that fixture.
 class DlgAutoDJTransitionsTest : public AutoDJTransitionEditorModelTest {
   protected:
@@ -3059,7 +3136,7 @@ TEST_F(DlgAutoDJTransitionsTest, KeepSelectedPairDuringFade) {
     pProcessor->getTableModel()->appendTrack(pSecondTrack->getId());
 
     DlgAutoDJTransitions dialog(
-            nullptr, pProcessor.data(), internalCollection(), WaveformSignalColors());
+            nullptr, pProcessor.data(), trackCollectionManager(), WaveformSignalColors());
     QAbstractItemModel* pModel = dialog.listViewTransitions->model();
     ASSERT_EQ(3, pModel->rowCount());
     dialog.listViewTransitions->setCurrentIndex(pModel->index(1, 0));
@@ -3102,7 +3179,7 @@ TEST_F(DlgAutoDJTransitionsTest, EnterStoresTypedTime) {
     pAutoDJTableModel->appendTrack(pSecondTrack->getId());
 
     DlgAutoDJTransitions dialog(
-            nullptr, pProcessor.data(), internalCollection(), WaveformSignalColors());
+            nullptr, pProcessor.data(), trackCollectionManager(), WaveformSignalColors());
     dialog.show();
     QLineEdit* pLineEdit = dialog.spinBoxStart->findChild<QLineEdit*>();
     ASSERT_TRUE(pLineEdit);
@@ -3176,7 +3253,7 @@ TEST_F(DlgAutoDJTransitionsTest, DragTimeline) {
     };
 
     DlgAutoDJTransitions dialog(
-            nullptr, pProcessor.data(), internalCollection(), WaveformSignalColors());
+            nullptr, pProcessor.data(), trackCollectionManager(), WaveformSignalColors());
     WAutoDJTransitionTimeline* pTimeline = dialog.transitionTimeline;
     pTimeline->resize(1301, 120);
 
@@ -3213,7 +3290,7 @@ TEST_F(DlgAutoDJTransitionsTest, CancelTimelineDrag) {
     pAutoDJTableModel->appendTrack(pSecondTrack->getId());
 
     DlgAutoDJTransitions dialog(
-            nullptr, pProcessor.data(), internalCollection(), WaveformSignalColors());
+            nullptr, pProcessor.data(), trackCollectionManager(), WaveformSignalColors());
     WAutoDJTransitionTimeline* pTimeline = dialog.transitionTimeline;
     pTimeline->resize(1301, 120);
 
@@ -3239,7 +3316,7 @@ TEST_F(DlgAutoDJTransitionsTest, SnapTimelineDragToBeats) {
     pAutoDJTableModel->appendTrack(pSecondTrack->getId());
 
     DlgAutoDJTransitions dialog(
-            nullptr, pProcessor.data(), internalCollection(), WaveformSignalColors());
+            nullptr, pProcessor.data(), trackCollectionManager(), WaveformSignalColors());
     WAutoDJTransitionTimeline* pTimeline = dialog.transitionTimeline;
     pTimeline->resize(1301, 120);
 
@@ -3256,4 +3333,52 @@ TEST_F(DlgAutoDJTransitionsTest, SnapTimelineDragToBeats) {
     dragTimeline(pTimeline, QPointF(800, 80), QPointF(797, 80));
     releaseTimeline(pTimeline, QPointF(797, 80));
     EXPECT_NEAR(30.3, dataAt(0, AutoDJTransitionEditorModel::StartSecondRole).toDouble(), 1e-9);
+}
+
+TEST_F(DlgAutoDJTransitionsTest, SavedTransitions) {
+    TrackPointer pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pSecondTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFirstTrack && pSecondTrack);
+    pFirstTrack->setArtist(QStringLiteral("A"));
+    pSecondTrack->setArtist(QStringLiteral("B"));
+    saveCustomTransition(pFirstTrack, pFirstTrack, 50, 70, 10);
+    saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 20);
+    // The second track would end during the fade.
+    saveCustomTransition(pSecondTrack, pFirstTrack, 60, 80, 90);
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(pFirstTrack->getId());
+    pAutoDJTableModel->appendTrack(pSecondTrack->getId());
+
+    DlgAutoDJTransitions dialog(
+            nullptr, pProcessor.data(), trackCollectionManager(), WaveformSignalColors());
+    QListView* pListView = dialog.listViewTransitions;
+    ASSERT_EQ(1, pListView->model()->rowCount());
+
+    // The selected pair stays selected.
+    dialog.comboBoxSource->setCurrentIndex(1);
+    ASSERT_EQ(3, pListView->model()->rowCount());
+    EXPECT_EQ(1, pListView->currentIndex().row());
+    EXPECT_DOUBLE_EQ(20, dialog.spinBoxStart->value());
+
+    // Deleting a transition selects the next one, which can be deleted
+    // although Auto DJ ignores it.
+    dialog.pushButtonReset->click();
+    ASSERT_EQ(2, pListView->model()->rowCount());
+    EXPECT_EQ(1, pListView->currentIndex().row());
+    EXPECT_DOUBLE_EQ(0, dialog.spinBoxStart->value());
+    dialog.pushButtonReset->click();
+    ASSERT_EQ(1, pListView->model()->rowCount());
+    EXPECT_EQ(0, pListView->currentIndex().row());
+    EXPECT_DOUBLE_EQ(10, dialog.spinBoxStart->value());
+
+    // The selected pair is not in the queue.
+    dialog.comboBoxSource->setCurrentIndex(0);
+    ASSERT_EQ(1, pListView->model()->rowCount());
+    EXPECT_EQ(0, pListView->currentIndex().row());
+    EXPECT_DOUBLE_EQ(90, dialog.spinBoxFadeBegin->value());
+
+    dialog.comboBoxSource->setCurrentIndex(1);
+    dialog.pushButtonReset->click();
+    EXPECT_EQ(0, pListView->model()->rowCount());
+    EXPECT_FALSE(dialog.pushButtonReset->isEnabled());
 }
