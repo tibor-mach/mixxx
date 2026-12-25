@@ -134,7 +134,7 @@
           <item row="0" column="0">
            <widget class="QLabel" name="labelFromTrackTitle">
             <property name="text">
-             <string>From track:</string>
+             <string>Outgoing track:</string>
             </property>
            </widget>
           </item>
@@ -151,7 +151,7 @@
           <item row="1" column="0">
            <widget class="QLabel" name="labelToTrackTitle">
             <property name="text">
-             <string>To track:</string>
+             <string>Incoming track:</string>
             </property>
            </widget>
           </item>
@@ -168,7 +168,7 @@
           <item row="2" column="0">
            <widget class="QLabel" name="labelFadeBegin">
             <property name="text">
-             <string>Fade &amp;begin in the from track:</string>
+             <string>Fade &amp;begin in the outgoing track:</string>
             </property>
             <property name="buddy">
              <cstring>spinBoxFadeBegin</cstring>
@@ -202,7 +202,7 @@
           <item row="4" column="0">
            <widget class="QLabel" name="labelStart">
             <property name="text">
-             <string>&amp;Start of the to track:</string>
+             <string>&amp;Start of the incoming track:</string>
             </property>
             <property name="buddy">
              <cstring>spinBoxStart</cstring>
@@ -219,7 +219,7 @@
           <item row="5" column="0">
            <widget class="QLabel" name="labelFadeEnd">
             <property name="text">
-             <string>Fade end in the from track:</string>
+             <string>Fade end in the outgoing track:</string>
             </property>
             <property name="buddy">
              <cstring>spinBoxFadeEnd</cstring>
