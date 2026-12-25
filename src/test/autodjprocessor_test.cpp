@@ -3050,6 +3050,129 @@ TEST_F(AutoDJTransitionEditorModelTest, DeferSaving) {
     EXPECT_DOUBLE_EQ(30 * pSecondTrack->getSampleRate(), storedTransition()->startPosition.value());
 }
 
+TEST_F(AutoDJTransitionEditorModelTest, UndoRedo) {
+    TrackPointer pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pSecondTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFirstTrack && pSecondTrack);
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(pFirstTrack->getId());
+    pAutoDJTableModel->appendTrack(pSecondTrack->getId());
+    model.undo();
+    model.redo();
+    expectTransitionAt(0, 90, 100, 0);
+
+    // An edit, a drag and a reset.
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeBeginSecondRole, 50));
+    model.deferSaving();
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::StartSecondRole, 20));
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::StartSecondRole, 30));
+    // The drag must not end up on another transition.
+    model.undo();
+    expectTransitionAt(0, 50, 60, 30);
+    ASSERT_TRUE(model.submit());
+    ASSERT_TRUE(model.resetToAutomatic(0));
+    EXPECT_EQ(3, model.undoStack()->count());
+
+    QSignalSpy restoredSpy(&model, &AutoDJTransitionEditorModel::transitionRestored);
+    model.undo();
+    expectTransitionAt(0, 50, 60, 30);
+    ASSERT_EQ(1, restoredSpy.count());
+    EXPECT_EQ(pFirstTrack, restoredSpy.at(0).at(0).value<TrackPointer>());
+    EXPECT_EQ(pSecondTrack, restoredSpy.at(0).at(1).value<TrackPointer>());
+    model.undo();
+    expectTransitionAt(0, 50, 60, 0);
+    model.undo();
+    EXPECT_FALSE(dataAt(0, AutoDJTransitionEditorModel::IsCustomRole).toBool());
+    expectTransitionAt(0, 90, 100, 0);
+    EXPECT_FALSE(model.undoStack()->canUndo());
+
+    model.redo();
+    model.redo();
+    expectTransitionAt(0, 50, 60, 30);
+    model.redo();
+    EXPECT_FALSE(dataAt(0, AutoDJTransitionEditorModel::IsCustomRole).toBool());
+    EXPECT_FALSE(model.undoStack()->canRedo());
+
+    // A new change replaces those that were undone.
+    model.undo();
+    model.undo();
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::StartSecondRole, 10));
+    EXPECT_FALSE(model.undoStack()->canRedo());
+    model.undo();
+    expectTransitionAt(0, 50, 60, 0);
+}
+
+TEST_F(AutoDJTransitionEditorModelTest, UndoSpinBoxStepsTogether) {
+    TrackPointer pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pSecondTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFirstTrack && pSecondTrack);
+    saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
+    saveCustomTransition(pSecondTrack, pFirstTrack, 60, 80, 30);
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(pFirstTrack->getId());
+    pAutoDJTableModel->appendTrack(pSecondTrack->getId());
+    pAutoDJTableModel->appendTrack(pFirstTrack->getId());
+
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::StartSecondRole, 31));
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::StartSecondRole, 32));
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::StartSecondRole, 33));
+    EXPECT_EQ(1, model.undoStack()->count());
+    // Neither those of another position nor those of another pair.
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::FadeBeginSecondRole, 50));
+    ASSERT_TRUE(setDataAt(1, AutoDJTransitionEditorModel::FadeBeginSecondRole, 50));
+    EXPECT_EQ(3, model.undoStack()->count());
+    // An edit without an effect leaves nothing to undo.
+    ASSERT_TRUE(setDataAt(1, AutoDJTransitionEditorModel::FadeBeginSecondRole, 50));
+    EXPECT_EQ(3, model.undoStack()->count());
+    ASSERT_TRUE(setDataAt(1, AutoDJTransitionEditorModel::FadeBeginSecondRole, 60));
+    EXPECT_EQ(2, model.undoStack()->count());
+
+    model.undo();
+    expectTransitionAt(0, 60, 80, 33);
+    model.undo();
+    expectTransitionAt(0, 60, 80, 30);
+    model.redo();
+    expectTransitionAt(0, 60, 80, 33);
+}
+
+TEST_F(AutoDJTransitionEditorModelTest, UndoRestoresIgnoredTransition) {
+    TrackPointer pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pSecondTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFirstTrack && pSecondTrack);
+    // The second track would end during the fade.
+    saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 90);
+    model.setSource(AutoDJTransitionEditorModel::Source::Saved);
+
+    ASSERT_TRUE(model.resetToAutomatic(0));
+    EXPECT_EQ(0, model.rowCount());
+    model.undo();
+    ASSERT_EQ(1, model.rowCount());
+    EXPECT_TRUE(dataAt(0, AutoDJTransitionEditorModel::IsIgnoredRole).toBool());
+}
+
+TEST_F(AutoDJTransitionEditorModelTest, UndoSkipsPurgedTracks) {
+    TrackPointer pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pSecondTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFirstTrack && pSecondTrack);
+    pFirstTrack->setArtist(QStringLiteral("A"));
+    pSecondTrack->setArtist(QStringLiteral("B"));
+    saveCustomTransition(pFirstTrack, pFirstTrack, 50, 70, 10);
+    saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 20);
+    model.setSource(AutoDJTransitionEditorModel::Source::Saved);
+    ASSERT_EQ(2, model.rowCount());
+    ASSERT_TRUE(setDataAt(0, AutoDJTransitionEditorModel::StartSecondRole, 15));
+    ASSERT_TRUE(setDataAt(1, AutoDJTransitionEditorModel::StartSecondRole, 25));
+    ASSERT_TRUE(model.resetToAutomatic(1));
+
+    trackCollectionManager()->purgeTracks({TrackRef::fromFilePath(
+            pSecondTrack->getLocation(), pSecondTrack->getId())});
+    model.undo();
+    ASSERT_EQ(1, internalCollection()->getAutoDJTransitionDAO().getTransitions().size());
+    expectTransitionAt(0, 50, 70, 10);
+    EXPECT_FALSE(model.undoStack()->canUndo());
+    EXPECT_EQ(1, model.undoStack()->count());
+}
+
 TEST_F(AutoDJTransitionEditorModelTest, TransitionModeChange) {
     TrackPointer pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
     TrackPointer pSecondTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
@@ -3436,6 +3559,92 @@ TEST_F(DlgAutoDJTransitionsTest, SavedTransitions) {
     dialog.pushButtonReset->click();
     EXPECT_EQ(0, pListView->model()->rowCount());
     EXPECT_FALSE(dialog.pushButtonReset->isEnabled());
+}
+
+TEST_F(DlgAutoDJTransitionsTest, UndoSelectsChangedPair) {
+    TrackPointer pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pSecondTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFirstTrack && pSecondTrack);
+    pFirstTrack->setArtist(QStringLiteral("A"));
+    pSecondTrack->setArtist(QStringLiteral("B"));
+    saveCustomTransition(pFirstTrack, pFirstTrack, 50, 70, 10);
+    saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 20);
+    saveCustomTransition(pSecondTrack, pFirstTrack, 60, 80, 30);
+
+    DlgAutoDJTransitions dialog(nullptr,
+            config(),
+            pProcessor.data(),
+            trackCollectionManager(),
+            pPlayerManager.data(),
+            WaveformSignalColors());
+    dialog.comboBoxSource->setCurrentIndex(1);
+    QListView* pListView = dialog.listViewTransitions;
+    ASSERT_EQ(3, pListView->model()->rowCount());
+    EXPECT_FALSE(dialog.pushButtonUndo->isEnabled());
+    EXPECT_FALSE(dialog.pushButtonRedo->isEnabled());
+
+    dialog.pushButtonReset->click();
+    pListView->setCurrentIndex(pListView->model()->index(1, 0));
+    EXPECT_DOUBLE_EQ(30, dialog.spinBoxStart->value());
+    EXPECT_TRUE(dialog.pushButtonUndo->isEnabled());
+    dialog.pushButtonUndo->click();
+    ASSERT_EQ(3, pListView->model()->rowCount());
+    EXPECT_EQ(0, pListView->currentIndex().row());
+    EXPECT_DOUBLE_EQ(10, dialog.spinBoxStart->value());
+    EXPECT_FALSE(dialog.pushButtonUndo->isEnabled());
+
+    // Deleting it again continues with the next one, like the first time.
+    dialog.pushButtonRedo->click();
+    ASSERT_EQ(2, pListView->model()->rowCount());
+    EXPECT_EQ(0, pListView->currentIndex().row());
+    EXPECT_DOUBLE_EQ(20, dialog.spinBoxStart->value());
+    EXPECT_FALSE(dialog.pushButtonRedo->isEnabled());
+
+    // The pair is not in the queue.
+    dialog.comboBoxSource->setCurrentIndex(0);
+    dialog.pushButtonUndo->click();
+    EXPECT_EQ(3, internalCollection()->getAutoDJTransitionDAO().getTransitions().size());
+}
+
+TEST_F(DlgAutoDJTransitionsTest, UndoShortcutInTimeField) {
+    TrackPointer pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pSecondTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFirstTrack && pSecondTrack);
+    saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(pFirstTrack->getId());
+    pAutoDJTableModel->appendTrack(pSecondTrack->getId());
+
+    DlgAutoDJTransitions dialog(nullptr,
+            config(),
+            pProcessor.data(),
+            trackCollectionManager(),
+            pPlayerManager.data(),
+            WaveformSignalColors());
+    dialog.show();
+    dialog.activateWindow();
+    ASSERT_TRUE(QTest::qWaitForWindowActive(&dialog));
+    TimeSpinBox* pSpinBox = dialog.spinBoxStart;
+    pSpinBox->setFocus();
+
+    pSpinBox->selectAll();
+    QTest::keyClicks(pSpinBox, QStringLiteral("0:45.00"));
+    QTest::keyClick(pSpinBox, Qt::Key_Return);
+    expectTransitionAt(0, 60, 80, 45);
+
+    // Typed text is undone first, it is not stored yet.
+    QTest::keyClicks(pSpinBox, QStringLiteral("1"));
+    ASSERT_NE(QStringLiteral("0:45.00"), pSpinBox->text());
+    QTest::keySequence(pSpinBox, QKeySequence::Undo);
+    EXPECT_EQ(QStringLiteral("0:45.00"), pSpinBox->text());
+    expectTransitionAt(0, 60, 80, 45);
+
+    QTest::keySequence(pSpinBox, QKeySequence::Undo);
+    expectTransitionAt(0, 60, 80, 30);
+    EXPECT_EQ(QStringLiteral("0:30.00"), pSpinBox->text());
+    QTest::keySequence(pSpinBox, QKeySequence::Redo);
+    expectTransitionAt(0, 60, 80, 45);
+    EXPECT_EQ(QStringLiteral("0:45.00"), pSpinBox->text());
 }
 
 TEST_F(DlgAutoDJTransitionsTest, Preview) {

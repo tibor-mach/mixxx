@@ -35,11 +35,16 @@ class DlgAutoDJTransitions : public QDialog, public Ui::DlgAutoDJTransitions {
     void slotRowsChanged();
     void slotUpdateForm();
     void slotResetToAutomatic();
+    void slotUndo();
+    void slotRedo();
+    void slotTransitionRestored(TrackPointer pFromTrack, TrackPointer pToTrack);
     void slotTogglePreview();
     void slotUpdatePreviewButton();
 
   private:
+    int findRow(const TrackPointer& pFromTrack, const TrackPointer& pToTrack) const;
     int selectedRow() const;
+    void selectRowIfPairIsUnlisted(int row);
     void setPosition(int role, double second);
 
     const UserSettingsPointer m_pConfig;

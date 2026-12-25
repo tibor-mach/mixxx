@@ -1,6 +1,8 @@
 #include "library/autodj/autodjtransitioneditormodel.h"
 
+#include <QElapsedTimer>
 #include <algorithm>
+#include <chrono>
 #include <utility>
 
 #include "library/autodj/autodjprocessor.h"
@@ -26,6 +28,10 @@ const QHash<int, QByteArray> kRoleNames = {
         {AutoDJTransitionEditorModel::IsIgnoredRole, "isIgnored"},
         {AutoDJTransitionEditorModel::IsCurrentRole, "isCurrent"},
 };
+
+// Steps of a spin box that follow each other faster are undone together.
+constexpr std::chrono::milliseconds kMergeInterval(1000);
+constexpr int kNeverMerge = -1;
 
 double positionToSecond(mixxx::audio::FramePos position, const TrackPointer& pTrack) {
     return position.value() / pTrack->getSampleRate();
@@ -111,7 +117,74 @@ AutoDJTransition editedTransition(const AutoDJTransition& transition,
             mixxx::audio::FramePos(start)};
 }
 
+void moveInHistory(QUndoStack* pUndoStack, void (QUndoStack::*undoOrRedo)()) {
+    // The stack drops a change that can no longer be restored. Continue with
+    // the next one, so that every call has an effect.
+    int count;
+    do {
+        count = pUndoStack->count();
+        (pUndoStack->*undoOrRedo)();
+    } while (pUndoStack->count() < count);
+}
+
 } // namespace
+
+/// Changes the stored transition of a pair, where none means automatic.
+class AutoDJTransitionEditorModel::ChangeCommand : public QUndoCommand {
+  public:
+    ChangeCommand(AutoDJTransitionEditorModel* pModel,
+            TrackId fromTrackId,
+            TrackId toTrackId,
+            const std::optional<AutoDJTransition>& before,
+            const std::optional<AutoDJTransition>& after,
+            int mergeId)
+            : m_pModel(pModel),
+              m_fromTrackId(fromTrackId),
+              m_toTrackId(toTrackId),
+              m_before(before),
+              m_after(after),
+              m_mergeId(mergeId),
+              m_pushed(false) {
+        m_changed.start();
+    }
+
+    void undo() override {
+        setObsolete(!m_pModel->restoreTransition(m_fromTrackId, m_toTrackId, m_before));
+    }
+
+    void redo() override {
+        // Pushing the command calls this, but the change is stored already.
+        if (std::exchange(m_pushed, true)) {
+            setObsolete(!m_pModel->restoreTransition(m_fromTrackId, m_toTrackId, m_after));
+        }
+    }
+
+    int id() const override {
+        return m_mergeId;
+    }
+
+    bool mergeWith(const QUndoCommand* pCommand) override {
+        const auto* pNext = static_cast<const ChangeCommand*>(pCommand);
+        if (pNext->m_fromTrackId != m_fromTrackId || pNext->m_toTrackId != m_toTrackId ||
+                m_changed.msecsTo(pNext->m_changed) > kMergeInterval.count()) {
+            return false;
+        }
+        m_after = pNext->m_after;
+        m_changed = pNext->m_changed;
+        setObsolete(m_after == m_before);
+        return true;
+    }
+
+  private:
+    AutoDJTransitionEditorModel* const m_pModel;
+    const TrackId m_fromTrackId;
+    const TrackId m_toTrackId;
+    const std::optional<AutoDJTransition> m_before;
+    std::optional<AutoDJTransition> m_after;
+    const int m_mergeId;
+    bool m_pushed;
+    QElapsedTimer m_changed;
+};
 
 AutoDJTransitionEditorModel::AutoDJTransitionEditorModel(QObject* pParent,
         AutoDJProcessor* pAutoDJProcessor,
@@ -147,6 +220,12 @@ AutoDJTransitionEditorModel::AutoDJTransitionEditorModel(QObject* pParent,
             &TrackCollection::tracksRemoved,
             this,
             &AutoDJTransitionEditorModel::slotUpdateRows);
+}
+
+AutoDJTransitionEditorModel::~AutoDJTransitionEditorModel() {
+    // The stack signals that it becomes empty, when the widgets that show its
+    // state may be half destroyed.
+    m_undoStack.disconnect();
 }
 
 int AutoDJTransitionEditorModel::rowCount(const QModelIndex& parent) const {
@@ -231,8 +310,7 @@ bool AutoDJTransitionEditorModel::setData(
         emit dataChanged(this->index(0), this->index(rowCount() - 1));
         return true;
     }
-    // The track collection notifies about the change, see slotUpdateTransitions().
-    return m_pTrackCollection->saveAutoDJTransition(edited);
+    return changeTransition(edited.fromTrackId, edited.toTrackId, edited, role);
 }
 
 QHash<int, QByteArray> AutoDJTransitionEditorModel::roleNames() const {
@@ -252,7 +330,11 @@ bool AutoDJTransitionEditorModel::submit() {
     m_savingDeferred = false;
     const std::optional<AutoDJTransition> transition =
             std::exchange(m_unsavedTransition, std::nullopt);
-    return !transition || m_pTrackCollection->saveAutoDJTransition(*transition);
+    return !transition ||
+            changeTransition(transition->fromTrackId,
+                    transition->toTrackId,
+                    transition,
+                    kNeverMerge);
 }
 
 void AutoDJTransitionEditorModel::revert() {
@@ -266,8 +348,22 @@ bool AutoDJTransitionEditorModel::resetToAutomatic(int row) {
     if (row < 0 || row >= m_rows.size()) {
         return false;
     }
-    return m_pTrackCollection->deleteAutoDJTransition(
-            m_rows.at(row).pFromTrack->getId(), m_rows.at(row).pToTrack->getId());
+    return changeTransition(m_rows.at(row).pFromTrack->getId(),
+            m_rows.at(row).pToTrack->getId(),
+            std::nullopt,
+            kNeverMerge);
+}
+
+void AutoDJTransitionEditorModel::undo() {
+    if (!m_savingDeferred) {
+        moveInHistory(&m_undoStack, &QUndoStack::undo);
+    }
+}
+
+void AutoDJTransitionEditorModel::redo() {
+    if (!m_savingDeferred) {
+        moveInHistory(&m_undoStack, &QUndoStack::redo);
+    }
 }
 
 void AutoDJTransitionEditorModel::slotUpdateRows() {
@@ -391,4 +487,43 @@ std::optional<AutoDJTransition> AutoDJTransitionEditorModel::effectiveTransition
         return transition;
     }
     return m_pAutoDJProcessor->calculateAutomaticTransition(row.pFromTrack, row.pToTrack);
+}
+
+bool AutoDJTransitionEditorModel::changeTransition(TrackId fromTrackId,
+        TrackId toTrackId,
+        const std::optional<AutoDJTransition>& transition,
+        int mergeId) {
+    const std::optional<AutoDJTransition> before =
+            m_pTrackCollection->getAutoDJTransitionDAO().getTransition(fromTrackId, toTrackId);
+    if (transition == before) {
+        return true;
+    }
+    if (!storeTransition(fromTrackId, toTrackId, transition)) {
+        return false;
+    }
+    m_undoStack.push(new ChangeCommand(
+            this, fromTrackId, toTrackId, before, transition, mergeId));
+    return true;
+}
+
+bool AutoDJTransitionEditorModel::storeTransition(TrackId fromTrackId,
+        TrackId toTrackId,
+        const std::optional<AutoDJTransition>& transition) {
+    // The track collection notifies about the change, see slotUpdateTransitions().
+    return transition
+            ? m_pTrackCollection->saveAutoDJTransition(*transition)
+            : m_pTrackCollection->deleteAutoDJTransition(fromTrackId, toTrackId);
+}
+
+bool AutoDJTransitionEditorModel::restoreTransition(TrackId fromTrackId,
+        TrackId toTrackId,
+        const std::optional<AutoDJTransition>& transition) {
+    // A track may have been purged since the change.
+    TrackPointer pFromTrack = m_pTrackCollectionManager->getTrackById(fromTrackId);
+    TrackPointer pToTrack = m_pTrackCollectionManager->getTrackById(toTrackId);
+    if (!pFromTrack || !pToTrack || !storeTransition(fromTrackId, toTrackId, transition)) {
+        return false;
+    }
+    emit transitionRestored(pFromTrack, pToTrack);
+    return true;
 }
