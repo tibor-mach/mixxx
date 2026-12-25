@@ -1,17 +1,26 @@
 #include "library/autodj/dlgautodjtransitions.h"
 
+#include <QDir>
+#include <QFile>
+#include <QFileDialog>
+#include <QMessageBox>
 #include <QShortcut>
+#include <QStandardPaths>
 #include <QStyledItemDelegate>
 #include <algorithm>
+#include <optional>
 
 #include "library/autodj/autodjprocessor.h"
 #include "library/autodj/autodjtransitioneditormodel.h"
+#include "library/autodj/autodjtransitionfile.h"
+#include "library/autodj/autodjtransitionimporter.h"
 #include "library/autodj/autodjtransitionpreview.h"
 #include "library/autodj/customtransitionicon.h"
 #include "library/trackcollection.h"
 #include "library/trackcollectionmanager.h"
 #include "moc_dlgautodjtransitions.cpp"
 #include "track/track.h"
+#include "util/file.h"
 
 namespace {
 
@@ -20,6 +29,8 @@ const ConfigKey kSecondsBeforeFadeConfigKey(
 const ConfigKey kSecondsAfterFadeConfigKey(
         QStringLiteral("[Auto DJ]"), QStringLiteral("PreviewSecondsAfterFade"));
 constexpr double kDefaultPreviewSeconds = 5.0;
+const ConfigKey kLastDirectoryConfigKey(
+        QStringLiteral("[Auto DJ]"), QStringLiteral("LastTransitionsDirectory"));
 
 /// Marks the pairs with a custom transition, grayed out if Auto DJ ignores it.
 class TransitionDelegate : public QStyledItemDelegate {
@@ -68,6 +79,7 @@ DlgAutoDJTransitions::DlgAutoDJTransitions(QWidget* pParent,
         : QDialog(pParent),
           m_pConfig(pConfig),
           m_pAutoDJProcessor(pAutoDJProcessor),
+          m_pTrackCollectionManager(pTrackCollectionManager),
           m_pModel(make_parented<AutoDJTransitionEditorModel>(
                   this, pAutoDJProcessor, pTrackCollectionManager)),
           m_pPreview(make_parented<AutoDJTransitionPreview>(this, pPlayerManager)),
@@ -177,6 +189,8 @@ DlgAutoDJTransitions::DlgAutoDJTransitions(QWidget* pParent,
             &AutoDJTransitionEditorModel::transitionRestored,
             this,
             &DlgAutoDJTransitions::slotTransitionRestored);
+    connect(pushButtonExport, &QPushButton::clicked, this, &DlgAutoDJTransitions::slotExport);
+    connect(pushButtonImport, &QPushButton::clicked, this, &DlgAutoDJTransitions::slotImport);
     connect(spinBoxPreviewBefore, &QDoubleSpinBox::valueChanged, this, [this](double seconds) {
         m_pPreview->setSecondsBeforeFade(seconds);
         m_pConfig->setValue(kSecondsBeforeFadeConfigKey, seconds);
@@ -355,6 +369,126 @@ void DlgAutoDJTransitions::slotTransitionRestored(
     }
 }
 
+void DlgAutoDJTransitions::slotExport() {
+    const QList<mixxx::autodjtransitionfile::Transition> transitions =
+            mixxx::autodjtransitionfile::readFromLibrary(*m_pTrackCollectionManager);
+    if (transitions.isEmpty()) {
+        QMessageBox::information(nullptr,
+                tr("Export Transitions"),
+                tr("There are no saved transitions."));
+        return;
+    }
+    const QString fileFilter = tr("Auto DJ Transitions (*.json)");
+    const QString filePath = getFilePathWithVerifiedExtensionFromFileDialog(
+            tr("Export Transitions"),
+            QDir(lastDirectory()).filePath(QStringLiteral("transitions.json")),
+            fileFilter,
+            fileFilter);
+    if (filePath.isEmpty()) {
+        return;
+    }
+    setLastDirectory(filePath);
+
+    QFile file(filePath);
+    const QByteArray json = mixxx::autodjtransitionfile::toJson(transitions);
+    if (!file.open(QIODevice::WriteOnly) || file.write(json) != json.size() || !file.flush()) {
+        QMessageBox::warning(nullptr,
+                tr("Export Transitions"),
+                tr("Could not write the transitions to '%1'.").arg(filePath) +
+                        QStringLiteral("\n\n") + file.errorString());
+    }
+}
+
+void DlgAutoDJTransitions::slotImport() {
+    const QString filePath = QFileDialog::getOpenFileName(nullptr,
+            tr("Import Transitions"),
+            lastDirectory(),
+            tr("Auto DJ Transitions (*.json)"));
+    if (filePath.isEmpty()) {
+        return;
+    }
+    setLastDirectory(filePath);
+
+    QFile file(filePath);
+    const std::optional<QList<mixxx::autodjtransitionfile::Transition>> transitions =
+            file.open(QIODevice::ReadOnly)
+            ? mixxx::autodjtransitionfile::fromJson(file.readAll())
+            : std::nullopt;
+    if (!transitions) {
+        QMessageBox::warning(nullptr,
+                tr("Import Transitions"),
+                tr("Could not read transitions from '%1'. The file is damaged, "
+                   "has other content or was made by a newer version of Mixxx.")
+                        .arg(filePath));
+        return;
+    }
+
+    AutoDJTransitionImporter importer(m_pTrackCollectionManager, *transitions);
+    const QStringList missingFolders = importer.missingFolders();
+    for (const auto& folder : missingFolders) {
+        if (!locateMusicFolder(&importer, folder)) {
+            return;
+        }
+    }
+
+    const AutoDJTransitionImporter::Result result = importer.result();
+    QList<AutoDJTransition> importedTransitions = result.newTransitions;
+    int keptCount = 0;
+    if (!result.changedTransitions.isEmpty()) {
+        const int changedCount = static_cast<int>(result.changedTransitions.size());
+        QMessageBox messageBox(QMessageBox::Question,
+                tr("Import Transitions"),
+                tr("%n transition(s) in the file differ from the saved ones of the "
+                   "same tracks. Do you want to replace the saved ones?",
+                        "",
+                        changedCount),
+                QMessageBox::Cancel);
+        const auto* pReplaceButton =
+                messageBox.addButton(tr("Replace"), QMessageBox::YesRole);
+        messageBox.addButton(tr("Keep"), QMessageBox::NoRole);
+        if (messageBox.exec() == QMessageBox::Cancel) {
+            return;
+        }
+        if (messageBox.clickedButton() == pReplaceButton) {
+            importedTransitions += result.changedTransitions;
+        } else {
+            keptCount = changedCount;
+        }
+    }
+    if (!m_pModel->importTransitions(importedTransitions)) {
+        QMessageBox::warning(nullptr,
+                tr("Import Transitions"),
+                tr("Could not save the transitions."));
+        return;
+    }
+
+    QStringList summary = {tr("%n transition(s) imported.",
+            "",
+            static_cast<int>(importedTransitions.size()))};
+    if (result.unchangedCount > 0) {
+        summary << tr("%n transition(s) already saved.", "", result.unchangedCount);
+    }
+    if (keptCount > 0) {
+        summary << tr("%n saved transition(s) kept.", "", keptCount);
+    }
+    if (result.unfitCount > 0) {
+        summary << tr("%n transition(s) skipped, because they do not fit the tracks.",
+                "",
+                result.unfitCount);
+    }
+    if (result.missingTracksCount > 0) {
+        summary << tr("%n transition(s) skipped, because a track is not in the library.",
+                "",
+                result.missingTracksCount);
+    }
+    QMessageBox messageBox(QMessageBox::Information,
+            tr("Import Transitions"),
+            summary.join(QChar('\n')),
+            QMessageBox::Ok);
+    messageBox.setDetailedText(result.missingTracks.join(QChar('\n')));
+    messageBox.exec();
+}
+
 void DlgAutoDJTransitions::slotTogglePreview() {
     // The shortcut doesn't move the focus, which would commit a typed time.
     if (auto* pSpinBox = qobject_cast<QAbstractSpinBox*>(focusWidget())) {
@@ -416,4 +550,50 @@ void DlgAutoDJTransitions::setPosition(int role, double second) {
     }
     // Show the clamped value, or the previous one if the edit was rejected.
     slotUpdateForm();
+}
+
+QString DlgAutoDJTransitions::lastDirectory() const {
+    return m_pConfig->getValue(kLastDirectoryConfigKey,
+            QStandardPaths::writableLocation(QStandardPaths::MusicLocation));
+}
+
+void DlgAutoDJTransitions::setLastDirectory(const QString& filePath) {
+    m_pConfig->setValue(kLastDirectoryConfigKey, QFileInfo(filePath).absolutePath());
+}
+
+// Asks for another location of a music folder until it has a track of the
+// file. Returns false if the user cancels the import.
+bool DlgAutoDJTransitions::locateMusicFolder(
+        AutoDJTransitionImporter* pImporter, const QString& folder) {
+    QString triedFolder = folder;
+    while (true) {
+        QMessageBox messageBox(QMessageBox::Question,
+                tr("Import Transitions"),
+                tr("The library has none of the tracks in the folder '%1'.")
+                                .arg(triedFolder) +
+                        QStringLiteral("\n\n") +
+                        tr("If it has the same files in another folder, choose the "
+                           "one that corresponds to '%1'.")
+                                .arg(folder),
+                QMessageBox::Cancel);
+        const auto* pChooseButton =
+                messageBox.addButton(tr("Choose Folder…"), QMessageBox::AcceptRole);
+        messageBox.addButton(tr("Skip These Tracks"), QMessageBox::DestructiveRole);
+        if (messageBox.exec() == QMessageBox::Cancel) {
+            return false;
+        }
+        if (messageBox.clickedButton() != pChooseButton) {
+            return true;
+        }
+        const QString newFolder = QFileDialog::getExistingDirectory(nullptr,
+                tr("Choose the Folder That Corresponds to '%1'").arg(folder),
+                QStandardPaths::writableLocation(QStandardPaths::MusicLocation));
+        if (newFolder.isEmpty()) {
+            continue;
+        }
+        if (pImporter->replaceFolder(folder, newFolder)) {
+            return true;
+        }
+        triedFolder = newFolder;
+    }
 }

@@ -72,7 +72,37 @@
              <number>0</number>
             </property>
             <item>
-             <widget class="QComboBox" name="comboBoxSource"/>
+             <layout class="QHBoxLayout" name="horizontalLayoutSource" stretch="1,0,0">
+              <item>
+               <widget class="QComboBox" name="comboBoxSource"/>
+              </item>
+              <item>
+               <widget class="QPushButton" name="pushButtonImport">
+                <property name="toolTip">
+                 <string>Loads transitions from a file. The library must contain their tracks.</string>
+                </property>
+                <property name="text">
+                 <string>Import…</string>
+                </property>
+                <property name="autoDefault">
+                 <bool>false</bool>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QPushButton" name="pushButtonExport">
+                <property name="toolTip">
+                 <string>Writes all saved transitions to a file.</string>
+                </property>
+                <property name="text">
+                 <string>Export…</string>
+                </property>
+                <property name="autoDefault">
+                 <bool>false</bool>
+                </property>
+               </widget>
+              </item>
+             </layout>
             </item>
             <item>
              <widget class="QListView" name="listViewTransitions">
