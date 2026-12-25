@@ -72,8 +72,11 @@ WAutoDJTransitionTimeline::WAutoDJTransitionTimeline(QWidget* pParent)
             QChar('\n') +
             tr("Positions snap to the beats, hold Shift to move them freely.") +
             QChar('\n') +
-            tr("Scroll to zoom, Shift+scroll to move along, double-click to show "
-               "both tracks."));
+            tr("Scroll to zoom in and out, double-click to zoom out to the whole "
+               "tracks.") +
+            QChar('\n') +
+            tr("When zoomed in, hold Shift while scrolling to move left or right "
+               "along the tracks."));
 }
 
 void WAutoDJTransitionTimeline::setSignalColors(const WaveformSignalColors& signalColors) {
