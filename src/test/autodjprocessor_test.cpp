@@ -2488,20 +2488,22 @@ TEST_F(AutoDJProcessorTest, CustomTransition_MarkedInQueue) {
     QTableView view;
     view.setModel(pAutoDJTableModel);
     view.setItemDelegate(new AutoDJPositionDelegate(&view, pProcessor.data()));
-    const auto isMarked = [&view](int row) {
-        const QRect rect = view.visualRect(view.model()->index(row, 0));
-        return view.viewport()->grab(rect).toImage().pixelColor(
-                       rect.width() / 2, rect.height() - 1) ==
-                QColor(255, 208, 0);
+    const int positionColumn =
+            pAutoDJTableModel->fieldIndex(ColumnCache::COLUMN_PLAYLISTTRACKSTABLE_POSITION);
+    const auto grabCell = [&view, positionColumn](int row) {
+        return view.viewport()
+                ->grab(view.visualRect(view.model()->index(row, positionColumn)))
+                .toImage();
     };
-    EXPECT_FALSE(isMarked(0));
+    const QImage firstUnmarked = grabCell(0);
+    const QImage secondUnmarked = grabCell(1);
 
     // The marks follow changes of the transitions and of the queue.
     saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
-    EXPECT_TRUE(isMarked(0));
-    EXPECT_FALSE(isMarked(1));
+    EXPECT_NE(firstUnmarked, grabCell(0));
+    EXPECT_EQ(secondUnmarked, grabCell(1));
     pAutoDJTableModel->moveTrack(pAutoDJTableModel->index(1, 0), pAutoDJTableModel->index(0, 0));
-    EXPECT_FALSE(isMarked(0));
+    EXPECT_EQ(firstUnmarked, grabCell(0));
 }
 
 TEST_F(AutoDJProcessorTest, TransitionRanges) {

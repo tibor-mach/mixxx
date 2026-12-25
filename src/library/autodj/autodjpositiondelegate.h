@@ -14,14 +14,13 @@ class AutoDJPositionDelegate : public DefaultDelegate {
     AutoDJPositionDelegate(QTableView* pTableView, const AutoDJProcessor* pAutoDJProcessor);
     ~AutoDJPositionDelegate() override = default;
 
-    void paint(
-            QPainter* pPainter,
-            const QStyleOptionViewItem& option,
-            const QModelIndex& index) const override;
     bool helpEvent(QHelpEvent* pEvent,
             QAbstractItemView* pView,
             const QStyleOptionViewItem& option,
             const QModelIndex& index) override;
+
+  protected:
+    void initStyleOption(QStyleOptionViewItem* pOption, const QModelIndex& index) const override;
 
   private slots:
     void slotQueueChanged();

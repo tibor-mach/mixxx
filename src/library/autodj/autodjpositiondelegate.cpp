@@ -1,19 +1,11 @@
 #include "library/autodj/autodjpositiondelegate.h"
 
 #include <QHelpEvent>
-#include <QPainter>
 #include <QToolTip>
 
 #include "library/autodj/autodjprocessor.h"
+#include "library/autodj/customtransitionicon.h"
 #include "moc_autodjpositiondelegate.cpp"
-
-namespace {
-
-constexpr int kMarkerHeight = 3;
-// The color of the transition on the waveforms of the official skins.
-const QColor kMarkerColor(255, 208, 0);
-
-} // namespace
 
 AutoDJPositionDelegate::AutoDJPositionDelegate(
         QTableView* pTableView, const AutoDJProcessor* pAutoDJProcessor)
@@ -28,19 +20,6 @@ AutoDJPositionDelegate::AutoDJPositionDelegate(
             &AutoDJPositionDelegate::slotQueueChanged);
 }
 
-void AutoDJPositionDelegate::paint(
-        QPainter* pPainter,
-        const QStyleOptionViewItem& option,
-        const QModelIndex& index) const {
-    DefaultDelegate::paint(pPainter, option, index);
-    if (hasCustomTransition(index.row())) {
-        // At the border to the next track.
-        QRect markerRect = option.rect;
-        markerRect.setTop(markerRect.bottom() + 1 - kMarkerHeight);
-        pPainter->fillRect(markerRect, kMarkerColor);
-    }
-}
-
 bool AutoDJPositionDelegate::helpEvent(QHelpEvent* pEvent,
         QAbstractItemView* pView,
         const QStyleOptionViewItem& option,
@@ -53,6 +32,14 @@ bool AutoDJPositionDelegate::helpEvent(QHelpEvent* pEvent,
         return true;
     }
     return DefaultDelegate::helpEvent(pEvent, pView, option, index);
+}
+
+void AutoDJPositionDelegate::initStyleOption(
+        QStyleOptionViewItem* pOption, const QModelIndex& index) const {
+    DefaultDelegate::initStyleOption(pOption, index);
+    if (hasCustomTransition(index.row())) {
+        setCustomTransitionIcon(pOption, true);
+    }
 }
 
 void AutoDJPositionDelegate::slotQueueChanged() {
