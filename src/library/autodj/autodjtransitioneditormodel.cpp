@@ -195,8 +195,7 @@ QVariant AutoDJTransitionEditorModel::data(const QModelIndex& index, int role) c
                         .getTransition(row.pFromTrack->getId(), row.pToTrack->getId())
                         .has_value();
     case StartsInCenterRole:
-        return !customTransition(row) &&
-                m_pAutoDJProcessor->getTransitionMode() ==
+        return m_pAutoDJProcessor->getTransitionMode() ==
                 AutoDJProcessor::TransitionMode::FixedStartCenterSkipSilence;
     case IsCurrentRole:
         return row.isCurrent;

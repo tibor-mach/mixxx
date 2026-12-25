@@ -1837,6 +1837,22 @@ TEST_F(AutoDJTrackPairTest, CustomTransition_Applied) {
     EXPECT_DOUBLE_EQ(1.0, mixer.crossfader.get());
 }
 
+TEST_F(AutoDJTrackPairTest, CustomTransition_StartsInCenter) {
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedStartCenterSkipSilence);
+    saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
+    enableAutoDJAndLoadNextTrack(pFirstTrack, pSecondTrack);
+    EXPECT_DOUBLE_EQ(0.3, deck2.playposition.get());
+
+    // Like with automatic transitions, the incoming track starts at full volume.
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_LEFT_FADING));
+    deck1.playposition.set(0.6);
+    EXPECT_NEAR(0.0, mixer.crossfader.get(), 1e-9);
+    deck1.playposition.set(0.7);
+    EXPECT_NEAR(0.5, mixer.crossfader.get(), 1e-9);
+    deck1.playposition.set(0.8);
+    EXPECT_DOUBLE_EQ(1.0, mixer.crossfader.get());
+}
+
 TEST_F(AutoDJTrackPairTest, CustomTransition_CueingSeekKeepsFade) {
     saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
 
