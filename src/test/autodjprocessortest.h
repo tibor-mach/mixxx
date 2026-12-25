@@ -5,6 +5,8 @@
 
 #include <QScopedPointer>
 #include <QString>
+#include <initializer_list>
+#include <optional>
 
 #include "control/controllinpotmeter.h"
 #include "control/controlpotmeter.h"
@@ -282,6 +284,34 @@ class AutoDJProcessorTest : public LibraryTest {
         return pTrack ? pTrack->getId() : TrackId();
     }
 
+    FakeMixer mixer;
+    FakeDeck deck1;
+    FakeDeck deck2;
+    FakeDeck deck3;
+    FakeDeck deck4;
+    FakeDeck previewDeck2;
+    FakeDeck previewDeck3;
+    QScopedPointer<MockPlayerManager> pPlayerManager;
+    int m_iAutoDJPlaylistId;
+    QScopedPointer<MockAutoDJProcessor> pProcessor;
+};
+
+/// Two tracks of 100 seconds in the library, for the transitions between them.
+/// Without a stored one, Auto DJ fades during the last 10 seconds.
+class AutoDJTrackPairTest : public AutoDJProcessorTest {
+  protected:
+    void SetUp() override {
+        // The mock only records the state changes.
+        ON_CALL(*pProcessor, emitAutoDJStateChanged(_))
+                .WillByDefault([this](AutoDJProcessor::AutoDJState state) {
+                    emit pProcessor->autoDJStateChanged(state);
+                });
+        pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedFullTrack);
+        pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+        pSecondTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+        ASSERT_TRUE(pFirstTrack && pSecondTrack);
+    }
+
     TrackPointer addTrackToCollectionWithDuration(
             const QString& trackLocation, double durationSeconds) {
         TrackPointer pTrack =
@@ -334,14 +364,32 @@ class AutoDJProcessorTest : public LibraryTest {
         EXPECT_EQ(AutoDJProcessor::ADJ_IDLE, pProcessor->getState());
     }
 
-    FakeMixer mixer;
-    FakeDeck deck1;
-    FakeDeck deck2;
-    FakeDeck deck3;
-    FakeDeck deck4;
-    FakeDeck previewDeck2;
-    FakeDeck previewDeck3;
-    QScopedPointer<MockPlayerManager> pPlayerManager;
-    int m_iAutoDJPlaylistId;
-    QScopedPointer<MockAutoDJProcessor> pProcessor;
+    std::optional<AutoDJTransition> storedTransition(
+            const TrackPointer& pFromTrack, const TrackPointer& pToTrack) const {
+        return internalCollection()->getAutoDJTransitionDAO().getTransition(
+                pFromTrack->getId(), pToTrack->getId());
+    }
+
+    void expectStoredTransition(const TrackPointer& pFromTrack,
+            const TrackPointer& pToTrack,
+            double fadeBeginSecond,
+            double fadeEndSecond,
+            double startSecond) const {
+        const std::optional<AutoDJTransition> transition = storedTransition(pFromTrack, pToTrack);
+        ASSERT_TRUE(transition);
+        const double fromSampleRate = pFromTrack->getSampleRate();
+        const double toSampleRate = pToTrack->getSampleRate();
+        EXPECT_DOUBLE_EQ(fadeBeginSecond, transition->fadeBeginPosition.value() / fromSampleRate);
+        EXPECT_DOUBLE_EQ(fadeEndSecond, transition->fadeEndPosition.value() / fromSampleRate);
+        EXPECT_DOUBLE_EQ(startSecond, transition->startPosition.value() / toSampleRate);
+    }
+
+    void queueTracks(std::initializer_list<TrackPointer> tracks) {
+        for (const auto& pTrack : tracks) {
+            pProcessor->getTableModel()->appendTrack(pTrack->getId());
+        }
+    }
+
+    TrackPointer pFirstTrack;
+    TrackPointer pSecondTrack;
 };
