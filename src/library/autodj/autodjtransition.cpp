@@ -3,6 +3,13 @@
 #include "library/autodj/track/trackordeckattributes.h"
 #include "track/track.h"
 
+namespace {
+
+// A transition that was moved to the limit may exceed it by a rounding error.
+constexpr double kRoundingToleranceSeconds = 1e-6;
+
+} // namespace
+
 // static
 AutoDJTransition AutoDJTransition::fromSeconds(const TrackPointer& pFromTrack,
         const TrackPointer& pToTrack,
@@ -39,7 +46,7 @@ bool AutoDJTransition::toTrackCoversFade(double toTrackStartSecond,
         double fadeSeconds,
         double toTrackDurationSeconds) {
     return toTrackStartSecond + fadeSeconds + kMinimumPlaySecondsAfterFade <=
-            toTrackDurationSeconds;
+            toTrackDurationSeconds + kRoundingToleranceSeconds;
 }
 
 bool AutoDJTransition::fitsTracks(const TrackOrDeckAttributes& fromTrack,
