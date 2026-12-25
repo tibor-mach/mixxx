@@ -2,6 +2,7 @@
 
 #include <QAbstractListModel>
 #include <QList>
+#include <QUndoStack>
 #include <optional>
 
 #include "library/autodj/autodjtransition.h"
@@ -15,7 +16,7 @@ class TrackCollectionManager;
 /// pairs with a stored custom transition. Each row shows the effective
 /// transition of its pair of tracks, i.e. the custom transition if one is
 /// stored and fits the tracks, otherwise the automatic one. Setting a position
-/// stores a custom transition for the pair at once.
+/// stores a custom transition for the pair at once. Changes can be undone.
 class AutoDJTransitionEditorModel : public QAbstractListModel {
     Q_OBJECT
   public:
@@ -55,7 +56,7 @@ class AutoDJTransitionEditorModel : public QAbstractListModel {
     AutoDJTransitionEditorModel(QObject* pParent,
             AutoDJProcessor* pAutoDJProcessor,
             TrackCollectionManager* pTrackCollectionManager);
-    ~AutoDJTransitionEditorModel() override = default;
+    ~AutoDJTransitionEditorModel() override;
 
     int rowCount(const QModelIndex& parent = QModelIndex()) const override;
     QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
@@ -77,11 +78,24 @@ class AutoDJTransitionEditorModel : public QAbstractListModel {
     /// stored transitions are listed.
     Q_INVOKABLE bool resetToAutomatic(int row);
 
+    Q_INVOKABLE void undo();
+    Q_INVOKABLE void redo();
+    const QUndoStack* undoStack() const {
+        return &m_undoStack;
+    }
+
+  signals:
+    /// Undo or redo changed the transition of the given pair, which may not be
+    /// listed.
+    void transitionRestored(TrackPointer pFromTrack, TrackPointer pToTrack);
+
   private slots:
     void slotUpdateRows();
     void slotUpdateTransitions();
 
   private:
+    class ChangeCommand;
+
     struct Row {
         TrackPointer pFromTrack;
         TrackPointer pToTrack;
@@ -95,6 +109,16 @@ class AutoDJTransitionEditorModel : public QAbstractListModel {
     QList<Row> savedRows() const;
     std::optional<AutoDJTransition> customTransition(const Row& row) const;
     std::optional<AutoDJTransition> effectiveTransition(const Row& row) const;
+    bool changeTransition(TrackId fromTrackId,
+            TrackId toTrackId,
+            const std::optional<AutoDJTransition>& transition,
+            int mergeId);
+    bool storeTransition(TrackId fromTrackId,
+            TrackId toTrackId,
+            const std::optional<AutoDJTransition>& transition);
+    bool restoreTransition(TrackId fromTrackId,
+            TrackId toTrackId,
+            const std::optional<AutoDJTransition>& transition);
 
     AutoDJProcessor* m_pAutoDJProcessor;
     TrackCollectionManager* m_pTrackCollectionManager;
@@ -103,4 +127,5 @@ class AutoDJTransitionEditorModel : public QAbstractListModel {
     QList<Row> m_rows;
     bool m_savingDeferred;
     std::optional<AutoDJTransition> m_unsavedTransition;
+    QUndoStack m_undoStack;
 };

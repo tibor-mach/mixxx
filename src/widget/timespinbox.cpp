@@ -60,9 +60,15 @@ QValidator::State TimeSpinBox::validate(QString& input, int&) const {
 
 bool TimeSpinBox::event(QEvent* pEvent) {
     if (pEvent->type() == QEvent::ShortcutOverride) {
-        const QString text = static_cast<QKeyEvent*>(pEvent)->text();
+        const auto* pKeyEvent = static_cast<QKeyEvent*>(pEvent);
+        const QString typedText = pKeyEvent->text();
         // A time has no letters, leave them to the shortcuts of the window.
-        if (!text.isEmpty() && text.at(0).isLetter()) {
+        const bool isLetter = !pKeyEvent->modifiers().testFlag(Qt::ControlModifier) &&
+                !typedText.isEmpty() && typedText.at(0).isLetter();
+        // The same applies to undo and redo, unless there is typed text to undo.
+        const bool isUndoOrRedo = pKeyEvent->matches(QKeySequence::Undo) ||
+                pKeyEvent->matches(QKeySequence::Redo);
+        if (isLetter || (isUndoOrRedo && text() == textFromValue(value()))) {
             pEvent->ignore();
             return true;
         }

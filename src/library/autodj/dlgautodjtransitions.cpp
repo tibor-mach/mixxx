@@ -48,6 +48,15 @@ void setTime(QDoubleSpinBox* pSpinBox, double second, double maximum) {
     }
 }
 
+void setupUndoButton(QPushButton* pButton, QKeySequence::StandardKey key) {
+    pButton->setToolTip(DlgAutoDJTransitions::tr("Shortcut: %1")
+                    .arg(QKeySequence(key).toString(QKeySequence::NativeText)));
+    QObject::connect(new QShortcut(key, pButton->window()),
+            &QShortcut::activated,
+            pButton,
+            &QPushButton::click);
+}
+
 } // namespace
 
 DlgAutoDJTransitions::DlgAutoDJTransitions(QWidget* pParent,
@@ -152,6 +161,22 @@ DlgAutoDJTransitions::DlgAutoDJTransitions(QWidget* pParent,
             &QPushButton::clicked,
             this,
             &DlgAutoDJTransitions::slotResetToAutomatic);
+    setupUndoButton(pushButtonUndo, QKeySequence::Undo);
+    setupUndoButton(pushButtonRedo, QKeySequence::Redo);
+    connect(pushButtonUndo, &QPushButton::clicked, this, &DlgAutoDJTransitions::slotUndo);
+    connect(pushButtonRedo, &QPushButton::clicked, this, &DlgAutoDJTransitions::slotRedo);
+    connect(m_pModel->undoStack(),
+            &QUndoStack::canUndoChanged,
+            pushButtonUndo,
+            &QPushButton::setEnabled);
+    connect(m_pModel->undoStack(),
+            &QUndoStack::canRedoChanged,
+            pushButtonRedo,
+            &QPushButton::setEnabled);
+    connect(m_pModel.get(),
+            &AutoDJTransitionEditorModel::transitionRestored,
+            this,
+            &DlgAutoDJTransitions::slotTransitionRestored);
     connect(spinBoxPreviewBefore, &QDoubleSpinBox::valueChanged, this, [this](double seconds) {
         m_pPreview->setSecondsBeforeFade(seconds);
         m_pConfig->setValue(kSecondsBeforeFadeConfigKey, seconds);
@@ -307,10 +332,26 @@ void DlgAutoDJTransitions::slotResetToAutomatic() {
     if (row >= 0) {
         m_pModel->resetToAutomatic(row);
     }
-    // Continue with the next pair if this one is no longer listed.
-    if (selectedRow() < 0) {
-        listViewTransitions->setCurrentIndex(
-                m_pModel->index(std::min(row, m_pModel->rowCount() - 1)));
+    selectRowIfPairIsUnlisted(row);
+}
+
+void DlgAutoDJTransitions::slotUndo() {
+    const int row = selectedRow();
+    m_pModel->undo();
+    selectRowIfPairIsUnlisted(row);
+}
+
+void DlgAutoDJTransitions::slotRedo() {
+    const int row = selectedRow();
+    m_pModel->redo();
+    selectRowIfPairIsUnlisted(row);
+}
+
+void DlgAutoDJTransitions::slotTransitionRestored(
+        TrackPointer pFromTrack, TrackPointer pToTrack) {
+    const int row = findRow(pFromTrack, pToTrack);
+    if (row >= 0) {
+        listViewTransitions->setCurrentIndex(m_pModel->index(row));
     }
 }
 
@@ -342,17 +383,30 @@ void DlgAutoDJTransitions::slotUpdatePreviewButton() {
                          "preferences to preview transitions."));
 }
 
-int DlgAutoDJTransitions::selectedRow() const {
+int DlgAutoDJTransitions::findRow(
+        const TrackPointer& pFromTrack, const TrackPointer& pToTrack) const {
     for (int row = 0; row < m_pModel->rowCount(); row++) {
         const QModelIndex index = m_pModel->index(row);
         if (index.data(AutoDJTransitionEditorModel::FromTrackRole).value<TrackPointer>() ==
-                        m_pFromTrack &&
+                        pFromTrack &&
                 index.data(AutoDJTransitionEditorModel::ToTrackRole).value<TrackPointer>() ==
-                        m_pToTrack) {
+                        pToTrack) {
             return row;
         }
     }
     return -1;
+}
+
+int DlgAutoDJTransitions::selectedRow() const {
+    return findRow(m_pFromTrack, m_pToTrack);
+}
+
+// Continues with the given row, or the last one, after deleting a transition.
+void DlgAutoDJTransitions::selectRowIfPairIsUnlisted(int row) {
+    if (selectedRow() < 0) {
+        listViewTransitions->setCurrentIndex(
+                m_pModel->index(std::min(row, m_pModel->rowCount() - 1)));
+    }
 }
 
 void DlgAutoDJTransitions::setPosition(int role, double second) {
