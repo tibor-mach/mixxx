@@ -112,9 +112,9 @@ AutoDJProcessor::AutoDJProcessor(
             this,
             &AutoDJProcessor::multipleTracksChanged);
     connect(pTrackCollectionManager->internalCollection(),
-            &TrackCollection::autoDJTransitionChanged,
+            &TrackCollection::autoDJTransitionsChanged,
             this,
-            &AutoDJProcessor::autoDJTransitionChanged);
+            &AutoDJProcessor::autoDJTransitionsChanged);
 
     connect(pPlayerManager,
             &PlayerManagerInterface::numberOfDecksChanged,
@@ -180,19 +180,22 @@ void AutoDJProcessor::multipleTracksChanged() {
     updateQueueDuration();
 }
 
-void AutoDJProcessor::autoDJTransitionChanged(TrackId fromTrackId, TrackId toTrackId) {
+void AutoDJProcessor::autoDJTransitionsChanged(
+        const QList<AutoDJTransition::TrackIds>& trackIds) {
     if (m_customTransitionsEnabled) {
-        applyCustomTransitionChange(fromTrackId, toTrackId);
+        applyCustomTransitionChanges(trackIds);
     }
 }
 
-void AutoDJProcessor::applyCustomTransitionChange(TrackId fromTrackId, TrackId toTrackId) {
+void AutoDJProcessor::applyCustomTransitionChanges(
+        const QList<AutoDJTransition::TrackIds>& trackIds) {
     // A change of a running transition applies the next time.
     if (m_eState == ADJ_IDLE) {
         const auto [pFromDeck, pToDeck] = getCurrentTransitionDecks();
         if (pFromDeck &&
-                pFromDeck->getLoadedTrack()->getId() == fromTrackId &&
-                pToDeck->getLoadedTrack()->getId() == toTrackId) {
+                trackIds.contains(AutoDJTransition::TrackIds(
+                        pFromDeck->getLoadedTrack()->getId(),
+                        pToDeck->getLoadedTrack()->getId()))) {
             // Re-cue the to deck, unless the user is playing it already.
             calculateTransition(pFromDeck, pToDeck, !pToDeck->isPlaying());
         }
@@ -2123,7 +2126,7 @@ void AutoDJProcessor::setCustomTransitionsEnabled(bool enabled) {
             m_pTrackCollectionManager->internalCollection()
                     ->getAutoDJTransitionDAO()
                     .getTransition(pFromTrack->getId(), pToTrack->getId())) {
-        applyCustomTransitionChange(pFromTrack->getId(), pToTrack->getId());
+        applyCustomTransitionChanges({{pFromTrack->getId(), pToTrack->getId()}});
     } else {
         updateQueueDuration();
     }
