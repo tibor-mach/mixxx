@@ -27,6 +27,7 @@ const QColor kLaneColor(32, 32, 32);
 const QColor kBeatColor(255, 255, 255, 60);
 const QColor kNotPlayedColor(0, 0, 0, 160);
 const QColor kTextColor(Qt::white);
+const QColor kPlayPositionColor(Qt::white);
 
 Qt::CursorShape cursorShape(mixxx::AutoDJTransitionTimelineGeometry::Handle handle,
         bool dragging) {
@@ -104,6 +105,16 @@ void WAutoDJTransitionTimeline::clearTransition() {
     setTransition(TrackPointer(), TrackPointer(), 0.0, 0.0, 0.0);
 }
 
+void WAutoDJTransitionTimeline::setPlayPosition(double second) {
+    m_playPosition = second;
+    update();
+}
+
+void WAutoDJTransitionTimeline::clearPlayPosition() {
+    m_playPosition.reset();
+    update();
+}
+
 void WAutoDJTransitionTimeline::slotOverviewReady(
         const QObject* pRequester, TrackId, bool pixmapValid) {
     if (pRequester == this && pixmapValid) {
@@ -135,6 +146,11 @@ void WAutoDJTransitionTimeline::paintEvent(QPaintEvent*) {
     drawLane(&painter, fromLane, fromLane.left(), geometry.fromTrackX(m_fadeEnd), m_pFromTrack);
     drawLane(&painter, toLane, geometry.toTrackX(m_start), toLane.right(), m_pToTrack);
     drawFade(&painter, geometry.fromTrackX(m_fadeBegin), geometry.fromTrackX(m_fadeEnd));
+    if (m_playPosition) {
+        const double playPositionX = geometry.fromTrackX(*m_playPosition);
+        painter.setPen(kPlayPositionColor);
+        painter.drawLine(QLineF(playPositionX, 0.0, playPositionX, height()));
+    }
 }
 
 void WAutoDJTransitionTimeline::mousePressEvent(QMouseEvent* pEvent) {

@@ -5,7 +5,10 @@
 
 #include "library/autodj/autodjprocessor.h"
 #include "library/autodj/autodjtransitioneditormodel.h"
+#include "library/autodj/autodjtransitionpreview.h"
 #include "library/autodj/customtransitionicon.h"
+#include "library/trackcollection.h"
+#include "library/trackcollectionmanager.h"
 #include "moc_dlgautodjtransitions.cpp"
 #include "track/track.h"
 
@@ -43,11 +46,14 @@ void setTime(QDoubleSpinBox* pSpinBox, double second, double maximum) {
 DlgAutoDJTransitions::DlgAutoDJTransitions(QWidget* pParent,
         AutoDJProcessor* pAutoDJProcessor,
         TrackCollectionManager* pTrackCollectionManager,
+        PlayerManagerInterface* pPlayerManager,
         const WaveformSignalColors& signalColors)
         : QDialog(pParent),
           m_pAutoDJProcessor(pAutoDJProcessor),
           m_pModel(make_parented<AutoDJTransitionEditorModel>(
                   this, pAutoDJProcessor, pTrackCollectionManager)),
+          m_pPreview(make_parented<AutoDJTransitionPreview>(this, pPlayerManager)),
+          m_headphonesEnabled(QStringLiteral("[Master]"), QStringLiteral("headEnabled")),
           m_followCurrentIndex(true) {
     setupUi(this);
     transitionTimeline->setSignalColors(signalColors);
@@ -137,6 +143,28 @@ DlgAutoDJTransitions::DlgAutoDJTransitions(QWidget* pParent,
             &QPushButton::clicked,
             this,
             &DlgAutoDJTransitions::slotResetToAutomatic);
+    connect(pushButtonPreview,
+            &QPushButton::clicked,
+            this,
+            &DlgAutoDJTransitions::slotTogglePreview);
+    connect(m_pPreview.get(),
+            &AutoDJTransitionPreview::activeChanged,
+            this,
+            &DlgAutoDJTransitions::slotUpdatePreviewButton);
+    connect(m_pPreview.get(),
+            &AutoDJTransitionPreview::activeChanged,
+            transitionTimeline,
+            &WAutoDJTransitionTimeline::clearPlayPosition);
+    connect(m_pPreview.get(),
+            &AutoDJTransitionPreview::positionChanged,
+            transitionTimeline,
+            &WAutoDJTransitionTimeline::setPlayPosition);
+    connect(this, &QDialog::finished, m_pPreview.get(), &AutoDJTransitionPreview::stop);
+    connect(pTrackCollectionManager->internalCollection(),
+            &TrackCollection::tracksRemoved,
+            m_pPreview.get(),
+            &AutoDJTransitionPreview::stop);
+    m_headphonesEnabled.connectValueChanged(this, &DlgAutoDJTransitions::slotUpdatePreviewButton);
     connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
     // Enter commits a time field, it must not press a button.
     buttonBox->button(QDialogButtonBox::Close)->setAutoDefault(false);
@@ -202,9 +230,22 @@ void DlgAutoDJTransitions::slotUpdateForm() {
                 fadeBegin.toDouble(),
                 fadeEnd.toDouble(),
                 start.toDouble());
+        m_pPreview->setTransition({m_pFromTrack,
+                m_pToTrack,
+                fadeBegin.toDouble(),
+                fadeEnd.toDouble(),
+                start.toDouble(),
+                !isCustom &&
+                        m_pAutoDJProcessor->getTransitionMode() ==
+                                AutoDJProcessor::TransitionMode::FixedStartCenterSkipSilence});
     } else {
         transitionTimeline->clearTransition();
+        // A pair that is missing for a moment keeps playing.
+        if (index.isValid()) {
+            m_pPreview->stop();
+        }
     }
+    slotUpdatePreviewButton();
 
     QString status;
     if (editable && isIgnored) {
@@ -245,6 +286,29 @@ void DlgAutoDJTransitions::slotResetToAutomatic() {
         listViewTransitions->setCurrentIndex(
                 m_pModel->index(std::min(row, m_pModel->rowCount() - 1)));
     }
+}
+
+void DlgAutoDJTransitions::slotTogglePreview() {
+    if (m_pPreview->isActive()) {
+        m_pPreview->stop();
+    } else {
+        m_pPreview->start();
+    }
+}
+
+void DlgAutoDJTransitions::slotUpdatePreviewButton() {
+    const bool isActive = m_pPreview->isActive();
+    const bool hasTransition = m_pModel->index(selectedRow())
+                                       .data(AutoDJTransitionEditorModel::FadeBeginSecondRole)
+                                       .isValid();
+    pushButtonPreview->setText(isActive ? tr("Stop &Preview") : tr("&Preview in Headphones"));
+    pushButtonPreview->setEnabled(
+            isActive || (hasTransition && m_headphonesEnabled.toBool()));
+    pushButtonPreview->setToolTip(m_headphonesEnabled.toBool()
+                    ? tr("Plays the transition in the headphones only, from shortly "
+                         "before the fade until shortly after it.")
+                    : tr("Select a headphone output in the sound hardware "
+                         "preferences to preview transitions."));
 }
 
 int DlgAutoDJTransitions::selectedRow() const {

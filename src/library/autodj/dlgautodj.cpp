@@ -26,11 +26,13 @@ DlgAutoDJ::DlgAutoDJ(WLibrary* parent,
         UserSettingsPointer pConfig,
         Library* pLibrary,
         AutoDJProcessor* pProcessor,
+        PlayerManagerInterface* pPlayerManager,
         KeyboardEventFilter* pKeyboard)
         : QWidget(parent),
           Ui::DlgAutoDJ(),
           m_pConfig(pConfig),
           m_pAutoDJProcessor(pProcessor),
+          m_pPlayerManager(pPlayerManager),
           m_pTrackCollectionManager(pLibrary->trackCollectionManager()),
           m_pTrackTableView(new WTrackTableView(this,
                   m_pConfig,
@@ -321,8 +323,11 @@ void DlgAutoDJ::slotShowTransitions() {
     if (!m_pTransitionsDialog) {
         // A dialog of the main window doesn't keep Mixxx running when the
         // main window is closed. The main window has no skin style sheet.
-        m_pTransitionsDialog = new DlgAutoDJTransitions(
-                window(), m_pAutoDJProcessor, m_pTrackCollectionManager, m_overviewSignalColors);
+        m_pTransitionsDialog = new DlgAutoDJTransitions(window(),
+                m_pAutoDJProcessor,
+                m_pTrackCollectionManager,
+                m_pPlayerManager,
+                m_overviewSignalColors);
         m_pTransitionsDialog->setAttribute(Qt::WA_DeleteOnClose);
     }
     m_pTransitionsDialog->show();

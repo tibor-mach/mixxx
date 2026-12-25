@@ -51,10 +51,12 @@ class FakeMixer {
               crossfaderReverse(ConfigKey("[Mixer Profile]", "xFaderReverse")),
               crossfaderMode(ConfigKey("[Mixer Profile]", "xFaderMode")),
               crossfaderCurve(ConfigKey("[Mixer Profile]", "xFaderCurve")),
-              crossfaderCalibration(ConfigKey("[Mixer Profile]", "xFaderCalibration")) {
+              crossfaderCalibration(ConfigKey("[Mixer Profile]", "xFaderCalibration")),
+              headphonesEnabled(ConfigKey("[Master]", "headEnabled")) {
         crossfaderReverse.setButtonMode(mixxx::control::ButtonMode::Toggle);
         crossfaderCurve.set(1.0);
         crossfaderCalibration.set(1.0);
+        headphonesEnabled.set(1.0);
     }
 
     ControlPotmeter crossfader;
@@ -62,6 +64,7 @@ class FakeMixer {
     ControlObject crossfaderMode;
     ControlObject crossfaderCurve;
     ControlObject crossfaderCalibration;
+    ControlObject headphonesEnabled;
 };
 
 class FakeDeck : public BaseTrackPlayer {
@@ -3163,8 +3166,11 @@ TEST_F(DlgAutoDJTransitionsTest, KeepSelectedPairDuringFade) {
     pProcessor->getTableModel()->appendTrack(pFirstTrack->getId());
     pProcessor->getTableModel()->appendTrack(pSecondTrack->getId());
 
-    DlgAutoDJTransitions dialog(
-            nullptr, pProcessor.data(), trackCollectionManager(), WaveformSignalColors());
+    DlgAutoDJTransitions dialog(nullptr,
+            pProcessor.data(),
+            trackCollectionManager(),
+            pPlayerManager.data(),
+            WaveformSignalColors());
     QAbstractItemModel* pModel = dialog.listViewTransitions->model();
     ASSERT_EQ(3, pModel->rowCount());
     dialog.listViewTransitions->setCurrentIndex(pModel->index(1, 0));
@@ -3206,8 +3212,11 @@ TEST_F(DlgAutoDJTransitionsTest, EnterStoresTypedTime) {
     pAutoDJTableModel->appendTrack(pFirstTrack->getId());
     pAutoDJTableModel->appendTrack(pSecondTrack->getId());
 
-    DlgAutoDJTransitions dialog(
-            nullptr, pProcessor.data(), trackCollectionManager(), WaveformSignalColors());
+    DlgAutoDJTransitions dialog(nullptr,
+            pProcessor.data(),
+            trackCollectionManager(),
+            pPlayerManager.data(),
+            WaveformSignalColors());
     dialog.show();
     QLineEdit* pLineEdit = dialog.spinBoxStart->findChild<QLineEdit*>();
     ASSERT_TRUE(pLineEdit);
@@ -3280,8 +3289,11 @@ TEST_F(DlgAutoDJTransitionsTest, DragTimeline) {
                 pSecondTrack->getSampleRate();
     };
 
-    DlgAutoDJTransitions dialog(
-            nullptr, pProcessor.data(), trackCollectionManager(), WaveformSignalColors());
+    DlgAutoDJTransitions dialog(nullptr,
+            pProcessor.data(),
+            trackCollectionManager(),
+            pPlayerManager.data(),
+            WaveformSignalColors());
     WAutoDJTransitionTimeline* pTimeline = dialog.transitionTimeline;
     pTimeline->resize(1301, 120);
 
@@ -3317,8 +3329,11 @@ TEST_F(DlgAutoDJTransitionsTest, CancelTimelineDrag) {
     pAutoDJTableModel->appendTrack(pFirstTrack->getId());
     pAutoDJTableModel->appendTrack(pSecondTrack->getId());
 
-    DlgAutoDJTransitions dialog(
-            nullptr, pProcessor.data(), trackCollectionManager(), WaveformSignalColors());
+    DlgAutoDJTransitions dialog(nullptr,
+            pProcessor.data(),
+            trackCollectionManager(),
+            pPlayerManager.data(),
+            WaveformSignalColors());
     WAutoDJTransitionTimeline* pTimeline = dialog.transitionTimeline;
     pTimeline->resize(1301, 120);
 
@@ -3343,8 +3358,11 @@ TEST_F(DlgAutoDJTransitionsTest, SnapTimelineDragToBeats) {
     pAutoDJTableModel->appendTrack(pFirstTrack->getId());
     pAutoDJTableModel->appendTrack(pSecondTrack->getId());
 
-    DlgAutoDJTransitions dialog(
-            nullptr, pProcessor.data(), trackCollectionManager(), WaveformSignalColors());
+    DlgAutoDJTransitions dialog(nullptr,
+            pProcessor.data(),
+            trackCollectionManager(),
+            pPlayerManager.data(),
+            WaveformSignalColors());
     WAutoDJTransitionTimeline* pTimeline = dialog.transitionTimeline;
     pTimeline->resize(1301, 120);
 
@@ -3377,8 +3395,11 @@ TEST_F(DlgAutoDJTransitionsTest, SavedTransitions) {
     pAutoDJTableModel->appendTrack(pFirstTrack->getId());
     pAutoDJTableModel->appendTrack(pSecondTrack->getId());
 
-    DlgAutoDJTransitions dialog(
-            nullptr, pProcessor.data(), trackCollectionManager(), WaveformSignalColors());
+    DlgAutoDJTransitions dialog(nullptr,
+            pProcessor.data(),
+            trackCollectionManager(),
+            pPlayerManager.data(),
+            WaveformSignalColors());
     QListView* pListView = dialog.listViewTransitions;
     ASSERT_EQ(1, pListView->model()->rowCount());
 
@@ -3409,6 +3430,70 @@ TEST_F(DlgAutoDJTransitionsTest, SavedTransitions) {
     dialog.pushButtonReset->click();
     EXPECT_EQ(0, pListView->model()->rowCount());
     EXPECT_FALSE(dialog.pushButtonReset->isEnabled());
+}
+
+TEST_F(DlgAutoDJTransitionsTest, Preview) {
+    TrackPointer pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pSecondTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFirstTrack && pSecondTrack);
+    saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(pFirstTrack->getId());
+    pAutoDJTableModel->appendTrack(pSecondTrack->getId());
+    pAutoDJTableModel->appendTrack(pFirstTrack->getId());
+
+    DlgAutoDJTransitions dialog(nullptr,
+            pProcessor.data(),
+            trackCollectionManager(),
+            pPlayerManager.data(),
+            WaveformSignalColors());
+    ASSERT_EQ(2, dialog.listViewTransitions->model()->rowCount());
+
+    // Without a headphone output there is nothing to hear.
+    mixer.headphonesEnabled.set(0.0);
+    EXPECT_FALSE(dialog.pushButtonPreview->isEnabled());
+    mixer.headphonesEnabled.set(1.0);
+    EXPECT_TRUE(dialog.pushButtonPreview->isEnabled());
+
+    const auto startPreview = [&] {
+        dialog.pushButtonPreview->click();
+        previewDeck2.fakeTrackLoadedEvent(previewDeck2.loadedTrack);
+        previewDeck3.fakeTrackLoadedEvent(previewDeck3.loadedTrack);
+        return previewDeck2.play.toBool();
+    };
+    ASSERT_TRUE(startPreview());
+    EXPECT_EQ(pFirstTrack, previewDeck2.loadedTrack);
+    EXPECT_EQ(pSecondTrack, previewDeck3.loadedTrack);
+    dialog.pushButtonPreview->click();
+    EXPECT_FALSE(previewDeck2.play.toBool());
+
+    // Editing the transition stops it.
+    ASSERT_TRUE(startPreview());
+    dialog.spinBoxStart->setValue(25);
+    EXPECT_FALSE(previewDeck2.play.toBool());
+    ASSERT_TRUE(startPreview());
+    EXPECT_DOUBLE_EQ(0.2, previewDeck3.playposition.get());
+
+    // So does selecting another pair.
+    dialog.listViewTransitions->setCurrentIndex(
+            dialog.listViewTransitions->model()->index(1, 0));
+    EXPECT_FALSE(previewDeck2.play.toBool());
+
+    // A pair that is no longer listed keeps playing until it is stopped.
+    ASSERT_TRUE(startPreview());
+    pAutoDJTableModel->removeTrack(pAutoDJTableModel->index(2, 0));
+    ASSERT_EQ(1, dialog.listViewTransitions->model()->rowCount());
+    EXPECT_TRUE(previewDeck2.play.toBool());
+    EXPECT_TRUE(dialog.pushButtonPreview->isEnabled());
+    dialog.reject();
+    EXPECT_FALSE(previewDeck2.play.toBool());
+
+    dialog.listViewTransitions->setCurrentIndex(
+            dialog.listViewTransitions->model()->index(0, 0));
+    ASSERT_TRUE(startPreview());
+    trackCollectionManager()->purgeTracks({TrackRef::fromFilePath(
+            pSecondTrack->getLocation(), pSecondTrack->getId())});
+    EXPECT_FALSE(previewDeck2.play.toBool());
 }
 
 class AutoDJTransitionPreviewTest : public AutoDJProcessorTest {

@@ -29,6 +29,11 @@ class WAutoDJTransitionTimeline : public QWidget {
             double start);
     void clearTransition();
 
+  public slots:
+    /// Shows a line at the given second of the from track.
+    void setPlayPosition(double second);
+    void clearPlayPosition();
+
   signals:
     void dragStarted();
     /// Dragging requests a position, in seconds of the track at tempo 1 and
@@ -89,6 +94,7 @@ class WAutoDJTransitionTimeline : public QWidget {
     double m_fadeBegin;
     double m_fadeEnd;
     double m_start;
+    std::optional<double> m_playPosition;
     // The visible part of the axis, if zoomed in.
     std::optional<Geometry::Range> m_zoomedRange;
     std::optional<Drag> m_drag;

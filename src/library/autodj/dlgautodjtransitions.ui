@@ -190,6 +190,16 @@
         </widget>
        </item>
        <item row="7" column="0" colspan="2">
+        <widget class="QPushButton" name="pushButtonPreview">
+         <property name="text">
+          <string notr="true"/>
+         </property>
+         <property name="autoDefault">
+          <bool>false</bool>
+         </property>
+        </widget>
+       </item>
+       <item row="8" column="0" colspan="2">
         <widget class="QPushButton" name="pushButtonReset">
          <property name="text">
           <string>&amp;Reset to Automatic</string>

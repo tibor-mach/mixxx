@@ -13,6 +13,7 @@
 #include "waveform/renderers/waveformsignalcolors.h"
 
 class DlgAutoDJTransitions;
+class PlayerManagerInterface;
 class PlaylistTableModel;
 class TrackCollectionManager;
 class WLibrary;
@@ -34,6 +35,7 @@ class DlgAutoDJ : public QWidget, public Ui::DlgAutoDJ, public LibraryView {
             UserSettingsPointer pConfig,
             Library* pLibrary,
             AutoDJProcessor* pProcessor,
+            PlayerManagerInterface* pPlayerManager,
             KeyboardEventFilter* pKeyboard);
     ~DlgAutoDJ() override;
 
@@ -86,6 +88,7 @@ class DlgAutoDJ : public QWidget, public Ui::DlgAutoDJ, public LibraryView {
     const UserSettingsPointer m_pConfig;
 
     AutoDJProcessor* const m_pAutoDJProcessor;
+    PlayerManagerInterface* const m_pPlayerManager;
     TrackCollectionManager* const m_pTrackCollectionManager;
     WTrackTableView* const m_pTrackTableView;
     const bool m_bShowButtonText;
