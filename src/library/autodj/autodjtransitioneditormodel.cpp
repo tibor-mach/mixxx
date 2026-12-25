@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "library/autodj/autodjprocessor.h"
+#include "library/autodj/autodjtransitionediting.h"
 #include "library/autodj/track/trackattributes.h"
 #include "library/trackcollection.h"
 #include "library/trackcollectionmanager.h"
@@ -15,6 +16,8 @@
 #include "util/string.h"
 
 namespace {
+
+using mixxx::autodjtransitionediting::Position;
 
 const QHash<int, QByteArray> kRoleNames = {
         {AutoDJTransitionEditorModel::FromTrackRole, "fromTrack"},
@@ -33,72 +36,22 @@ const QHash<int, QByteArray> kRoleNames = {
 constexpr std::chrono::milliseconds kMergeInterval(1000);
 constexpr int kNeverMerge = -1;
 
-// The estimated end of a track may lie behind its last frame. Rounding it down
-// keeps a fade that ends at the end within the track that Auto DJ loads.
-mixxx::audio::FramePos lastTrackPosition(const TrackPointer& pTrack) {
-    return TrackAttributes(pTrack).trackEndPosition().toLowerFrameBoundary();
-}
-
-// Sets the position of the given role and clamps it to the range that the
-// other positions allow, after clamping those to fit the tracks.
-AutoDJTransition editedTransition(const AutoDJTransition& transition,
-        const TrackPointer& pFromTrack,
-        const TrackPointer& pToTrack,
-        int role,
-        double second) {
-    const double toFramesPerFromFrame = pToTrack->getSampleRate() / pFromTrack->getSampleRate();
-    const double fromTrackEnd = lastTrackPosition(pFromTrack).value();
-    const double latestStart = std::max(0.0,
-            lastTrackPosition(pToTrack).value() -
-                    AutoDJTransition::kMinimumPlaySecondsAfterFade *
-                            pToTrack->getSampleRate());
-
-    double fadeEnd = std::clamp(transition.fadeEndPosition.value(), 0.0, fromTrackEnd);
-    double start = std::clamp(transition.startPosition.value(), 0.0, latestStart);
-    // The to track must not end before the fade does.
-    const double maxFadeLength = (latestStart - start) / toFramesPerFromFrame;
-    const double earliestFadeBegin = std::max(0.0, fadeEnd - maxFadeLength);
-    double fadeBegin = std::clamp(transition.fadeBeginPosition.value(), earliestFadeBegin, fadeEnd);
+// Returns nothing for the roles that can't be edited.
+std::optional<Position> positionOfRole(int role) {
     switch (role) {
-    case AutoDJTransitionEditorModel::FadeBeginSecondRole: {
-        const double fadeLength = fadeEnd - fadeBegin;
-        fadeBegin = std::clamp(second * pFromTrack->getSampleRate(),
-                0.0,
-                fromTrackEnd - fadeLength);
-        fadeEnd = std::min(fadeBegin + fadeLength, fromTrackEnd);
-        break;
-    }
+    case AutoDJTransitionEditorModel::FadeBeginSecondRole:
+        return Position::FadeBegin;
     case AutoDJTransitionEditorModel::FadeEndSecondRole:
-    case AutoDJTransitionEditorModel::FadeLengthSecondRole: {
-        const double position = second * pFromTrack->getSampleRate() +
-                (role == AutoDJTransitionEditorModel::FadeLengthSecondRole ? fadeBegin : 0.0);
-        fadeEnd = std::clamp(position,
-                fadeBegin,
-                std::min(fromTrackEnd, fadeBegin + maxFadeLength));
-        break;
-    }
+        return Position::FadeEnd;
+    case AutoDJTransitionEditorModel::FadeLengthSecondRole:
+        return Position::FadeLength;
     case AutoDJTransitionEditorModel::StartSecondRole:
-        start = std::clamp(second * pToTrack->getSampleRate(),
-                0.0,
-                std::max(0.0, latestStart - (fadeEnd - fadeBegin) * toFramesPerFromFrame));
-        break;
-    case AutoDJTransitionEditorModel::FadeBeginKeepingEndSecondRole: {
-        // The to track keeps playing until the same position after the fade.
-        const double toTrackOffset = fadeBegin - start / toFramesPerFromFrame;
-        fadeBegin = std::clamp(second * pFromTrack->getSampleRate(),
-                std::max(0.0, toTrackOffset),
-                fadeEnd);
-        start = (fadeBegin - toTrackOffset) * toFramesPerFromFrame;
-        break;
-    }
+        return Position::Start;
+    case AutoDJTransitionEditorModel::FadeBeginKeepingEndSecondRole:
+        return Position::FadeBeginKeepingEnd;
     default:
-        DEBUG_ASSERT(!"unexpected role");
+        return std::nullopt;
     }
-    return AutoDJTransition{transition.fromTrackId,
-            transition.toTrackId,
-            mixxx::audio::FramePos(fadeBegin),
-            mixxx::audio::FramePos(fadeEnd),
-            mixxx::audio::FramePos(start)};
 }
 
 void moveInHistory(QUndoStack* pUndoStack, void (QUndoStack::*undoOrRedo)()) {
@@ -263,10 +216,8 @@ QVariant AutoDJTransitionEditorModel::data(const QModelIndex& index, int role) c
 
 bool AutoDJTransitionEditorModel::setData(
         const QModelIndex& index, const QVariant& value, int role) {
-    if (index.row() < 0 || index.row() >= m_rows.size() ||
-            (role != FadeBeginSecondRole && role != FadeEndSecondRole &&
-                    role != FadeLengthSecondRole && role != StartSecondRole &&
-                    role != FadeBeginKeepingEndSecondRole)) {
+    const std::optional<Position> position = positionOfRole(role);
+    if (index.row() < 0 || index.row() >= m_rows.size() || !position) {
         return false;
     }
     bool ok = false;
@@ -282,8 +233,8 @@ bool AutoDJTransitionEditorModel::setData(
     if (!transition) {
         return false;
     }
-    const AutoDJTransition edited =
-            editedTransition(*transition, row.pFromTrack, row.pToTrack, role, second);
+    const AutoDJTransition edited = mixxx::autodjtransitionediting::withPosition(
+            *transition, row.pFromTrack, row.pToTrack, *position, second);
     if (m_savingDeferred) {
         m_unsavedTransition = edited;
         emit dataChanged(this->index(0), this->index(rowCount() - 1));
