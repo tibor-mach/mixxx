@@ -396,7 +396,14 @@ void DlgAutoDJTransitions::slotExport() {
                 tr("Export Transitions"),
                 tr("Could not write the transitions to '%1'.").arg(filePath) +
                         QStringLiteral("\n\n") + file.errorString());
+        return;
     }
+    QMessageBox::information(nullptr,
+            tr("Export Transitions"),
+            tr("%n transition(s) exported to '%1'.",
+                    "",
+                    static_cast<int>(transitions.size()))
+                    .arg(filePath));
 }
 
 void DlgAutoDJTransitions::slotImport() {
