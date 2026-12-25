@@ -69,6 +69,7 @@ AutoDJFeature::AutoDJFeature(Library* pLibrary,
         PlayerManagerInterface* pPlayerManager)
         : LibraryFeature(pLibrary, pConfig, QStringLiteral("autodj")),
           m_pTrackCollection(pLibrary->trackCollectionManager()->internalCollection()),
+          m_pPlayerManager(pPlayerManager),
           m_playlistDao(m_pTrackCollection->getPlaylistDAO()),
           m_iAutoDJPlaylistId(findOrCreateAutoDjPlaylistId(m_playlistDao)),
           m_pAutoDJProcessor(nullptr),
@@ -191,6 +192,7 @@ void AutoDJFeature::bindLibraryWidget(
             m_pConfig,
             m_pLibrary,
             m_pAutoDJProcessor,
+            m_pPlayerManager,
             keyboard);
     libraryWidget->registerView(m_viewName, m_pAutoDJView);
     connect(m_pAutoDJView,

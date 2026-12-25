@@ -3116,6 +3116,48 @@ Library features and their buttons:
   qproperty-customTransitionColor: #ff7b00;
 }
 
+/* AutoDJ transitions dialog */
+#DlgAutoDJTransitions {
+  background-color: #1e1e1e;
+}
+#DlgAutoDJTransitions QListView,
+#DlgAutoDJTransitions QComboBox,
+#DlgAutoDJTransitions QDoubleSpinBox {
+  color: #aaa;
+  background-color: #0f0f0f;
+  border: 1px solid #585858;
+  selection-color: #fff;
+  selection-background-color: #555;
+  outline: none;
+}
+#DlgAutoDJTransitions QListView:focus,
+#DlgAutoDJTransitions QComboBox:focus,
+#DlgAutoDJTransitions QDoubleSpinBox:focus {
+  border-color: #ff6600;
+}
+#DlgAutoDJTransitions QComboBox,
+#DlgAutoDJTransitions QDoubleSpinBox {
+  min-height: 18px;
+  padding: 1px 4px;
+}
+#DlgAutoDJTransitions QDoubleSpinBox:!enabled {
+  color: #666;
+}
+#DlgAutoDJTransitions QComboBox::drop-down,
+#DlgAutoDJTransitions QDoubleSpinBox::up-button,
+#DlgAutoDJTransitions QDoubleSpinBox::down-button {
+  width: 18px;
+  border: 0px;
+  background-color: transparent;
+}
+#DlgAutoDJTransitions QDoubleSpinBox::up-button {
+  image: url(skin:/../Tango/buttons/btn_beatbox_up.svg);
+}
+#DlgAutoDJTransitions QDoubleSpinBox::down-button,
+#DlgAutoDJTransitions QComboBox::down-arrow {
+  image: url(skin:/../Tango/buttons/btn_beatbox_down.svg);
+}
+
 /* AutoDJ button icons */
 QPushButton#pushButtonAutoDJ:!checked {
   image: url(skin:/../Tango/buttons/btn_autodj_enable_off.svg) no-repeat center center;

@@ -306,6 +306,24 @@ WTrackTableViewHeader::down-arrow {
   qproperty-customTransitionColor: #B79E00;
 }
 
+/* AutoDJ transitions dialog */
+#DlgAutoDJTransitions QListView,
+#DlgAutoDJTransitions QComboBox,
+#DlgAutoDJTransitions QDoubleSpinBox {
+  selection-color: #000;
+  selection-background-color: #666;
+}
+#DlgAutoDJTransitions QListView:focus,
+#DlgAutoDJTransitions QComboBox:focus,
+#DlgAutoDJTransitions QDoubleSpinBox:focus {
+  border-color: #78C70B;
+}
+#DlgAutoDJTransitions QComboBox::drop-down,
+#DlgAutoDJTransitions QDoubleSpinBox::up-button,
+#DlgAutoDJTransitions QDoubleSpinBox::down-button {
+  background-color: #5C5B5D;
+}
+
   #LibraryFeatureControls QPushButton:checked {
     color: #000;
     background-color: #B79E00;

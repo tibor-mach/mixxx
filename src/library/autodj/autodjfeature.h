@@ -59,6 +59,7 @@ class AutoDJFeature : public LibraryFeature {
 
   private:
     TrackCollection* const m_pTrackCollection;
+    PlayerManagerInterface* const m_pPlayerManager;
 
     PlaylistDAO& m_playlistDao;
     // The id of the AutoDJ playlist.
