@@ -217,6 +217,8 @@ class AutoDJProcessor : public QObject {
             double fromDeckSecond,
             double fadeEndSecond,
             double toDeckStartSecond);
+    std::optional<AutoDJTransition> getCustomTransition(
+            TrackId fromTrackId, TrackId toTrackId) const;
     std::optional<AutoDJTransition> getApplicableCustomTransition(
             TrackOrDeckAttributes* pFromDeck,
             TrackOrDeckAttributes* pToDeck,

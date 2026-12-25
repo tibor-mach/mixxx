@@ -52,7 +52,7 @@ void setTime(QDoubleSpinBox* pSpinBox, double second, double maximum) {
 void setupUndoButton(QPushButton* pButton, QKeySequence::StandardKey key) {
     pButton->setToolTip(DlgAutoDJTransitions::tr("Shortcut: %1")
                     .arg(QKeySequence(key).toString(QKeySequence::NativeText)));
-    QObject::connect(new QShortcut(key, pButton->window()),
+    QObject::connect(make_parented<QShortcut>(key, pButton->window()).get(),
             &QShortcut::activated,
             pButton,
             &QPushButton::click);
@@ -121,7 +121,7 @@ void DlgAutoDJTransitions::setupList() {
             this,
             &DlgAutoDJTransitions::slotUpdateForm);
     listViewTransitions->setModel(m_pModel.get());
-    listViewTransitions->setItemDelegate(new TransitionDelegate(listViewTransitions));
+    listViewTransitions->setItemDelegate(make_parented<TransitionDelegate>(listViewTransitions));
     connect(listViewTransitions->selectionModel(),
             &QItemSelectionModel::currentChanged,
             this,
@@ -219,7 +219,7 @@ void DlgAutoDJTransitions::setupPreview(const TrackCollection* pTrackCollection)
     spinBoxPreviewAfter->setValue(
             m_pConfig->getValue(kSecondsAfterFadeConfigKey, kDefaultPreviewSeconds));
     // The mnemonic of the button needs Alt.
-    connect(new QShortcut(Qt::Key_P, this),
+    connect(make_parented<QShortcut>(Qt::Key_P, this).get(),
             &QShortcut::activated,
             pushButtonPreview,
             &QPushButton::click);

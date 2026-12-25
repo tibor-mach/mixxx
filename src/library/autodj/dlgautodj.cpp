@@ -14,6 +14,7 @@
 #include "track/track.h"
 #include "util/assert.h"
 #include "util/duration.h"
+#include "util/parented_ptr.h"
 #include "widget/wlibrary.h"
 #include "widget/wtracktableview.h"
 
@@ -91,13 +92,14 @@ DlgAutoDJ::DlgAutoDJ(WLibrary* parent,
     // The view doesn't take ownership of its delegates.
     QAbstractItemDelegate* pDefaultDelegate =
             m_pTrackTableView->itemDelegateForColumn(positionColumn);
-    auto* pPositionDelegate = new AutoDJPositionDelegate(m_pTrackTableView, m_pAutoDJProcessor);
+    const auto pPositionDelegate = make_parented<AutoDJPositionDelegate>(
+            m_pTrackTableView, m_pAutoDJProcessor);
     m_pTrackTableView->setItemDelegateForColumn(positionColumn, pPositionDelegate);
     delete pDefaultDelegate;
     // The skin sets the color after this view has been created.
     connect(this,
             &DlgAutoDJ::customTransitionColorChanged,
-            pPositionDelegate,
+            pPositionDelegate.get(),
             &AutoDJPositionDelegate::setCustomTransitionColor);
 
     // Do not set this because it disables auto-scrolling
@@ -323,7 +325,7 @@ void DlgAutoDJ::slotShowTransitions() {
     if (!m_pTransitionsDialog) {
         // Within the library the dialog gets the style of the skin, but not that
         // of the buttons above the queue.
-        m_pTransitionsDialog = new DlgAutoDJTransitions(parentWidget(),
+        m_pTransitionsDialog = make_parented<DlgAutoDJTransitions>(parentWidget(),
                 m_pConfig,
                 m_pAutoDJProcessor,
                 m_pTrackCollectionManager,
