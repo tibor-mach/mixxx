@@ -3086,11 +3086,14 @@ if(BUILD_TESTING)
     src/test/analyzerkey_test.cpp
     src/test/analyzersilence_test.cpp
     src/test/audiotaperpot_test.cpp
+    src/test/autodjpositiondelegate_test.cpp
     src/test/autodjprocessor_test.cpp
     src/test/autodjtransition_test.cpp
     src/test/autodjtransitiondao_test.cpp
+    src/test/autodjtransitioneditormodel_test.cpp
     src/test/autodjtransitionfile_test.cpp
     src/test/autodjtransitionimporter_test.cpp
+    src/test/autodjtransitionpreview_test.cpp
     src/test/autodjtransitionsnapping_test.cpp
     src/test/autodjtransitiontimelinegeometry_test.cpp
     src/test/basetrackcache_test.cpp
@@ -3131,6 +3134,7 @@ if(BUILD_TESTING)
     src/test/dbconnectionpool_test.cpp
     src/test/dbidtest.cpp
     src/test/directorydaotest.cpp
+    src/test/dlgautodjtransitions_test.cpp
     src/test/duration_test.cpp
     src/test/durationutiltest.cpp
     #TODO: write useful tests for refactored effects system
