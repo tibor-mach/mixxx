@@ -286,6 +286,8 @@ void DlgAutoDJTransitions::slotUpdateForm() {
             m_pToTrack->getId().isValid();
     const bool isCustom = index.data(AutoDJTransitionEditorModel::IsCustomRole).toBool();
     const bool isIgnored = index.data(AutoDJTransitionEditorModel::IsIgnoredRole).toBool();
+    const bool startsInCenter =
+            index.data(AutoDJTransitionEditorModel::StartsInCenterRole).toBool();
 
     labelFromTrack->setText(index.isValid() ? m_pFromTrack->getInfo() : QString());
     labelToTrack->setText(index.isValid() ? m_pToTrack->getInfo() : QString());
@@ -302,10 +304,7 @@ void DlgAutoDJTransitions::slotUpdateForm() {
         const AutoDJTransition::Seconds seconds{
                 fadeBegin.toDouble(), fadeEnd.toDouble(), start.toDouble()};
         transitionTimeline->setTransition(m_pFromTrack, m_pToTrack, seconds);
-        m_pPreview->setTransition({m_pFromTrack,
-                m_pToTrack,
-                seconds,
-                index.data(AutoDJTransitionEditorModel::StartsInCenterRole).toBool()});
+        m_pPreview->setTransition({m_pFromTrack, m_pToTrack, seconds, startsInCenter});
     } else {
         transitionTimeline->clearTransition();
         // A pair that is missing for a moment keeps playing.
@@ -320,9 +319,14 @@ void DlgAutoDJTransitions::slotUpdateForm() {
         status = tr(
                 "The custom transition does not fit the tracks. Auto DJ "
                 "uses its fade mode instead.");
+    } else if (editable && isCustom) {
+        status = tr("Custom transition. It uses these times in every Auto DJ fade mode.");
+        if (startsInCenter) {
+            status += QChar(' ') +
+                    tr("The selected mode also starts the incoming track at full volume.");
+        }
     } else if (editable) {
-        status = isCustom ? tr("Custom transition.")
-                          : tr("Automatic transition of the Auto DJ fade mode.");
+        status = tr("Automatic transition of the Auto DJ fade mode.");
     } else if (fadeBegin.isValid()) {
         status = tr("Only transitions between library tracks can be edited.");
     } else if (index.isValid()) {

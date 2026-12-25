@@ -451,6 +451,22 @@ TEST_F(DlgAutoDJTransitionsTest, PreviewCustomTransitionStartingInCenter) {
     EXPECT_NEAR(0.0, previewDeck3.pregain.get(), 1e-6);
 }
 
+TEST_F(DlgAutoDJTransitionsTest, StatusTellsEffectOfTransitionMode) {
+    saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
+    queueTracks({pFirstTrack, pSecondTrack});
+
+    openDialog();
+    const QString status = pDialog->labelStatus->text();
+    EXPECT_FALSE(status.isEmpty());
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedSkipSilence);
+    EXPECT_EQ(status, pDialog->labelStatus->text());
+
+    // Only this mode has an effect on custom transitions.
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedStartCenterSkipSilence);
+    EXPECT_NE(status, pDialog->labelStatus->text());
+    EXPECT_TRUE(pDialog->labelStatus->text().startsWith(status));
+}
+
 TEST_F(DlgAutoDJTransitionsTest, PreviewShortcut) {
     saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
     queueTracks({pFirstTrack, pSecondTrack});

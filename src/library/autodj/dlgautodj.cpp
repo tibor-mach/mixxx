@@ -193,11 +193,6 @@ DlgAutoDJ::DlgAutoDJ(WLibrary* parent,
             "Skip Silence Start Full Volume:\n"
             "The same as Skip Silence, but starting transitions with a centered\n"
             "crossfader, so that the intro starts at full volume.\n");
-    // Separate, so that the text above keeps its translations
-    fadeModeTooltip += QChar('\n') +
-            tr("Custom Transitions:\n"
-               "Fade at their own times in every mode. Only Skip Silence Start Full\n"
-               "Volume affects them: the next track starts at full volume.");
 
     pushButtonFadeNow->setToolTip(fadeBtnTooltip);
     pushButtonSkipNext->setToolTip(skipBtnTooltip);
