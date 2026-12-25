@@ -5,6 +5,7 @@
 #include <QMessageBox>
 
 #include "controllers/keyboard/keyboardeventfilter.h"
+#include "library/autodj/autodjpositiondelegate.h"
 #include "library/autodj/dlgautodjtransitions.h"
 #include "library/library.h"
 #include "library/playlisttablemodel.h"
@@ -83,6 +84,14 @@ DlgAutoDJ::DlgAutoDJ(WLibrary* parent,
     // We do _NOT_ take ownership of this from AutoDJProcessor.
     m_pAutoDJTableModel = m_pAutoDJProcessor->getTableModel();
     m_pTrackTableView->loadTrackModel(m_pAutoDJTableModel);
+    const int positionColumn = m_pAutoDJTableModel->fieldIndex(
+            ColumnCache::COLUMN_PLAYLISTTRACKSTABLE_POSITION);
+    // The view doesn't take ownership of its delegates.
+    QAbstractItemDelegate* pDefaultDelegate =
+            m_pTrackTableView->itemDelegateForColumn(positionColumn);
+    m_pTrackTableView->setItemDelegateForColumn(positionColumn,
+            new AutoDJPositionDelegate(m_pTrackTableView, m_pAutoDJProcessor));
+    delete pDefaultDelegate;
 
     // Do not set this because it disables auto-scrolling
     //m_pTrackTableView->setDragDropMode(QAbstractItemView::InternalMove);

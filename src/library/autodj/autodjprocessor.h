@@ -119,6 +119,10 @@ class AutoDJProcessor : public QObject {
     /// performing, or null pointers if there is none.
     std::pair<TrackPointer, TrackPointer> getCurrentTransitionTracks();
 
+    /// Returns true if a custom transition is stored for the tracks in the
+    /// given and the next row of the queue, and custom transitions are enabled.
+    bool hasCustomTransitionToNextTrack(int row) const;
+
   signals:
 #ifdef __STEM__
     void loadTrackToPlayer(TrackPointer pTrack,

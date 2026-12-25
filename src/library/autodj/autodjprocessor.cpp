@@ -1864,21 +1864,27 @@ std::optional<AutoDJTransition> AutoDJProcessor::getApplicableCustomTransition(
     return transition;
 }
 
-bool AutoDJProcessor::queueHasCustomTransition() const {
-    if (!m_customTransitionsEnabled) {
+bool AutoDJProcessor::hasCustomTransitionToNextTrack(int row) const {
+    if (!m_customTransitionsEnabled || row + 1 >= m_pAutoDJTableModel->rowCount()) {
         return false;
     }
-    const AutoDJTransitionDAO& transitionDao =
-            m_pTrackCollectionManager->internalCollection()->getAutoDJTransitionDAO();
-    TrackId fromTrackId;
+    const TrackId fromTrackId =
+            m_pAutoDJTableModel->getTrackId(m_pAutoDJTableModel->index(row, 0));
+    const TrackId toTrackId =
+            m_pAutoDJTableModel->getTrackId(m_pAutoDJTableModel->index(row + 1, 0));
+    return fromTrackId.isValid() && toTrackId.isValid() &&
+            m_pTrackCollectionManager->internalCollection()
+                    ->getAutoDJTransitionDAO()
+                    .getTransition(fromTrackId, toTrackId)
+                    .has_value();
+}
+
+bool AutoDJProcessor::queueHasCustomTransition() const {
     const int numOfTracks = m_pAutoDJTableModel->rowCount();
     for (int i = 0; i < numOfTracks; i++) {
-        const TrackId toTrackId = m_pAutoDJTableModel->getTrackId(m_pAutoDJTableModel->index(i, 0));
-        if (fromTrackId.isValid() && toTrackId.isValid() &&
-                transitionDao.getTransition(fromTrackId, toTrackId)) {
+        if (hasCustomTransitionToNextTrack(i)) {
             return true;
         }
-        fromTrackId = toTrackId;
     }
     return false;
 }

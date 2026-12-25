@@ -1472,6 +1472,7 @@ add_library(
   src/library/analysis/dlganalysis.cpp
   src/library/analysis/dlganalysis.ui
   src/library/autodj/autodjfeature.cpp
+  src/library/autodj/autodjpositiondelegate.cpp
   src/library/autodj/autodjprocessor.cpp
   src/library/autodj/autodjtransition.cpp
   src/library/autodj/autodjtransitioneditormodel.cpp
