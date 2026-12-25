@@ -324,6 +324,7 @@ void DlgAutoDJ::slotShowTransitions() {
         // A dialog of the main window doesn't keep Mixxx running when the
         // main window is closed. The main window has no skin style sheet.
         m_pTransitionsDialog = new DlgAutoDJTransitions(window(),
+                m_pConfig,
                 m_pAutoDJProcessor,
                 m_pTrackCollectionManager,
                 m_pPlayerManager,

@@ -1,5 +1,6 @@
 #include "widget/timespinbox.h"
 
+#include <QKeyEvent>
 #include <QRegularExpression>
 #include <cmath>
 #include <optional>
@@ -55,4 +56,16 @@ QValidator::State TimeSpinBox::validate(QString& input, int&) const {
     }
     return kTimeRegex.match(input.trimmed()).hasMatch() ? QValidator::Intermediate
                                                         : QValidator::Invalid;
+}
+
+bool TimeSpinBox::event(QEvent* pEvent) {
+    if (pEvent->type() == QEvent::ShortcutOverride) {
+        const QString text = static_cast<QKeyEvent*>(pEvent)->text();
+        // A time has no letters, leave them to the shortcuts of the window.
+        if (!text.isEmpty() && text.at(0).isLetter()) {
+            pEvent->ignore();
+            return true;
+        }
+    }
+    return QDoubleSpinBox::event(pEvent);
 }

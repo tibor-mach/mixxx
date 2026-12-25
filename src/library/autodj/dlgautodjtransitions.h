@@ -4,6 +4,7 @@
 
 #include "control/controlproxy.h"
 #include "library/autodj/ui_dlgautodjtransitions.h"
+#include "preferences/usersettings.h"
 #include "track/track_decl.h"
 #include "util/parented_ptr.h"
 
@@ -20,6 +21,7 @@ class DlgAutoDJTransitions : public QDialog, public Ui::DlgAutoDJTransitions {
     Q_OBJECT
   public:
     DlgAutoDJTransitions(QWidget* pParent,
+            UserSettingsPointer pConfig,
             AutoDJProcessor* pAutoDJProcessor,
             TrackCollectionManager* pTrackCollectionManager,
             PlayerManagerInterface* pPlayerManager,
@@ -40,6 +42,7 @@ class DlgAutoDJTransitions : public QDialog, public Ui::DlgAutoDJTransitions {
     int selectedRow() const;
     void setPosition(int role, double second);
 
+    const UserSettingsPointer m_pConfig;
     AutoDJProcessor* const m_pAutoDJProcessor;
     const parented_ptr<AutoDJTransitionEditorModel> m_pModel;
     const parented_ptr<AutoDJTransitionPreview> m_pPreview;

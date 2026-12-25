@@ -3167,6 +3167,7 @@ TEST_F(DlgAutoDJTransitionsTest, KeepSelectedPairDuringFade) {
     pProcessor->getTableModel()->appendTrack(pSecondTrack->getId());
 
     DlgAutoDJTransitions dialog(nullptr,
+            config(),
             pProcessor.data(),
             trackCollectionManager(),
             pPlayerManager.data(),
@@ -3213,6 +3214,7 @@ TEST_F(DlgAutoDJTransitionsTest, EnterStoresTypedTime) {
     pAutoDJTableModel->appendTrack(pSecondTrack->getId());
 
     DlgAutoDJTransitions dialog(nullptr,
+            config(),
             pProcessor.data(),
             trackCollectionManager(),
             pPlayerManager.data(),
@@ -3290,6 +3292,7 @@ TEST_F(DlgAutoDJTransitionsTest, DragTimeline) {
     };
 
     DlgAutoDJTransitions dialog(nullptr,
+            config(),
             pProcessor.data(),
             trackCollectionManager(),
             pPlayerManager.data(),
@@ -3330,6 +3333,7 @@ TEST_F(DlgAutoDJTransitionsTest, CancelTimelineDrag) {
     pAutoDJTableModel->appendTrack(pSecondTrack->getId());
 
     DlgAutoDJTransitions dialog(nullptr,
+            config(),
             pProcessor.data(),
             trackCollectionManager(),
             pPlayerManager.data(),
@@ -3359,6 +3363,7 @@ TEST_F(DlgAutoDJTransitionsTest, SnapTimelineDragToBeats) {
     pAutoDJTableModel->appendTrack(pSecondTrack->getId());
 
     DlgAutoDJTransitions dialog(nullptr,
+            config(),
             pProcessor.data(),
             trackCollectionManager(),
             pPlayerManager.data(),
@@ -3396,6 +3401,7 @@ TEST_F(DlgAutoDJTransitionsTest, SavedTransitions) {
     pAutoDJTableModel->appendTrack(pSecondTrack->getId());
 
     DlgAutoDJTransitions dialog(nullptr,
+            config(),
             pProcessor.data(),
             trackCollectionManager(),
             pPlayerManager.data(),
@@ -3443,6 +3449,7 @@ TEST_F(DlgAutoDJTransitionsTest, Preview) {
     pAutoDJTableModel->appendTrack(pFirstTrack->getId());
 
     DlgAutoDJTransitions dialog(nullptr,
+            config(),
             pProcessor.data(),
             trackCollectionManager(),
             pPlayerManager.data(),
@@ -3467,14 +3474,14 @@ TEST_F(DlgAutoDJTransitionsTest, Preview) {
     dialog.pushButtonPreview->click();
     EXPECT_FALSE(previewDeck2.play.toBool());
 
-    // Editing the transition stops it.
+    // Editing the transition starts it again.
     ASSERT_TRUE(startPreview());
     dialog.spinBoxStart->setValue(25);
     EXPECT_FALSE(previewDeck2.play.toBool());
-    ASSERT_TRUE(startPreview());
+    ASSERT_TRUE(QTest::qWaitFor([&] { return previewDeck2.play.toBool(); }));
     EXPECT_DOUBLE_EQ(0.2, previewDeck3.playposition.get());
 
-    // So does selecting another pair.
+    // Selecting another pair stops it.
     dialog.listViewTransitions->setCurrentIndex(
             dialog.listViewTransitions->model()->index(1, 0));
     EXPECT_FALSE(previewDeck2.play.toBool());
@@ -3496,12 +3503,61 @@ TEST_F(DlgAutoDJTransitionsTest, Preview) {
     EXPECT_FALSE(previewDeck2.play.toBool());
 }
 
+TEST_F(DlgAutoDJTransitionsTest, PreviewShortcut) {
+    TrackPointer pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pSecondTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFirstTrack && pSecondTrack);
+    saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(pFirstTrack->getId());
+    pAutoDJTableModel->appendTrack(pSecondTrack->getId());
+
+    DlgAutoDJTransitions dialog(nullptr,
+            config(),
+            pProcessor.data(),
+            trackCollectionManager(),
+            pPlayerManager.data(),
+            WaveformSignalColors());
+    dialog.show();
+    dialog.activateWindow();
+    ASSERT_TRUE(QTest::qWaitForWindowActive(&dialog));
+    dialog.spinBoxPreviewBefore->setValue(9);
+    dialog.spinBoxPreviewBefore->stepUp();
+
+    // In a time field the shortcut also applies the typed time.
+    dialog.spinBoxStart->setFocus();
+    dialog.spinBoxStart->selectAll();
+    QTest::keyClicks(dialog.spinBoxStart, QStringLiteral("0:25"));
+    QTest::keyClick(dialog.spinBoxStart, Qt::Key_P);
+    previewDeck2.fakeTrackLoadedEvent(pFirstTrack);
+    previewDeck3.fakeTrackLoadedEvent(pSecondTrack);
+    EXPECT_TRUE(previewDeck2.play.toBool());
+    EXPECT_DOUBLE_EQ(0.5, previewDeck2.playposition.get());
+    EXPECT_DOUBLE_EQ(0.15, previewDeck3.playposition.get());
+
+    dialog.listViewTransitions->setFocus();
+    QTest::keyClick(dialog.listViewTransitions, Qt::Key_P);
+    EXPECT_FALSE(previewDeck2.play.toBool());
+
+    // The next dialog uses the same times.
+    DlgAutoDJTransitions nextDialog(nullptr,
+            config(),
+            pProcessor.data(),
+            trackCollectionManager(),
+            pPlayerManager.data(),
+            WaveformSignalColors());
+    EXPECT_DOUBLE_EQ(10, nextDialog.spinBoxPreviewBefore->value());
+    EXPECT_DOUBLE_EQ(5, nextDialog.spinBoxPreviewAfter->value());
+}
+
 class AutoDJTransitionPreviewTest : public AutoDJProcessorTest {
   protected:
     AutoDJTransitionPreviewTest()
             : pFromTrack(addTrackToCollectionWithDuration(kTrackLocationTest, 100)),
               pToTrack(addTrackToCollectionWithDuration(kOtherTrackLocationTest, 200)),
               preview(nullptr, pPlayerManager.data()) {
+        preview.setSecondsBeforeFade(5);
+        preview.setSecondsAfterFade(5);
     }
 
     void startAndLoad(double fadeBegin, double fadeEnd, double start, bool startCenter = false) {
@@ -3583,6 +3639,29 @@ TEST_F(AutoDJTransitionPreviewTest, IgnoresPositionFromBeforeSeek) {
     previewDeck3.playposition.set(25.1 / 200);
     previewDeck3.playposition.set(35.0 / 200);
     expectGains(1.0, 0.5);
+}
+
+TEST_F(AutoDJTransitionPreviewTest, RestartsOnceTransitionStopsChanging) {
+    startAndLoad(60, 80, 30);
+    preview.setTransition({pFromTrack, pToTrack, 61, 81, 30, false});
+    EXPECT_FALSE(previewDeck2.play.toBool());
+    QTest::qWait(200);
+    preview.setTransition({pFromTrack, pToTrack, 62, 82, 30, false});
+    QTest::qWait(250);
+    EXPECT_FALSE(previewDeck2.play.toBool());
+    EXPECT_TRUE(preview.isActive());
+    ASSERT_TRUE(QTest::qWaitFor([&] { return previewDeck2.play.toBool(); }));
+    EXPECT_DOUBLE_EQ(0.57, previewDeck2.playposition.get());
+
+    // Stopping it in the meantime keeps it stopped.
+    preview.setTransition({pFromTrack, pToTrack, 63, 83, 30, false});
+    preview.stop();
+    QTest::qWait(500);
+    EXPECT_FALSE(previewDeck2.play.toBool());
+
+    preview.setTransition({pFromTrack, pToTrack, 64, 84, 30, false});
+    QTest::qWait(500);
+    EXPECT_FALSE(previewDeck2.play.toBool());
 }
 
 TEST_F(AutoDJTransitionPreviewTest, StopsAtEndOfToTrack) {

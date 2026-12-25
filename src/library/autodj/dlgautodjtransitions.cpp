@@ -1,5 +1,6 @@
 #include "library/autodj/dlgautodjtransitions.h"
 
+#include <QShortcut>
 #include <QStyledItemDelegate>
 #include <algorithm>
 
@@ -13,6 +14,12 @@
 #include "track/track.h"
 
 namespace {
+
+const ConfigKey kSecondsBeforeFadeConfigKey(
+        QStringLiteral("[Auto DJ]"), QStringLiteral("PreviewSecondsBeforeFade"));
+const ConfigKey kSecondsAfterFadeConfigKey(
+        QStringLiteral("[Auto DJ]"), QStringLiteral("PreviewSecondsAfterFade"));
+constexpr double kDefaultPreviewSeconds = 5.0;
 
 /// Marks the pairs with a custom transition, grayed out if Auto DJ ignores it.
 class TransitionDelegate : public QStyledItemDelegate {
@@ -44,11 +51,13 @@ void setTime(QDoubleSpinBox* pSpinBox, double second, double maximum) {
 } // namespace
 
 DlgAutoDJTransitions::DlgAutoDJTransitions(QWidget* pParent,
+        UserSettingsPointer pConfig,
         AutoDJProcessor* pAutoDJProcessor,
         TrackCollectionManager* pTrackCollectionManager,
         PlayerManagerInterface* pPlayerManager,
         const WaveformSignalColors& signalColors)
         : QDialog(pParent),
+          m_pConfig(pConfig),
           m_pAutoDJProcessor(pAutoDJProcessor),
           m_pModel(make_parented<AutoDJTransitionEditorModel>(
                   this, pAutoDJProcessor, pTrackCollectionManager)),
@@ -143,6 +152,23 @@ DlgAutoDJTransitions::DlgAutoDJTransitions(QWidget* pParent,
             &QPushButton::clicked,
             this,
             &DlgAutoDJTransitions::slotResetToAutomatic);
+    connect(spinBoxPreviewBefore, &QDoubleSpinBox::valueChanged, this, [this](double seconds) {
+        m_pPreview->setSecondsBeforeFade(seconds);
+        m_pConfig->setValue(kSecondsBeforeFadeConfigKey, seconds);
+    });
+    connect(spinBoxPreviewAfter, &QDoubleSpinBox::valueChanged, this, [this](double seconds) {
+        m_pPreview->setSecondsAfterFade(seconds);
+        m_pConfig->setValue(kSecondsAfterFadeConfigKey, seconds);
+    });
+    spinBoxPreviewBefore->setValue(
+            m_pConfig->getValue(kSecondsBeforeFadeConfigKey, kDefaultPreviewSeconds));
+    spinBoxPreviewAfter->setValue(
+            m_pConfig->getValue(kSecondsAfterFadeConfigKey, kDefaultPreviewSeconds));
+    // The mnemonic of the button needs Alt.
+    connect(new QShortcut(Qt::Key_P, this),
+            &QShortcut::activated,
+            pushButtonPreview,
+            &QPushButton::click);
     connect(pushButtonPreview,
             &QPushButton::clicked,
             this,
@@ -289,6 +315,10 @@ void DlgAutoDJTransitions::slotResetToAutomatic() {
 }
 
 void DlgAutoDJTransitions::slotTogglePreview() {
+    // The shortcut doesn't move the focus, which would commit a typed time.
+    if (auto* pSpinBox = qobject_cast<QAbstractSpinBox*>(focusWidget())) {
+        pSpinBox->interpretText();
+    }
     if (m_pPreview->isActive()) {
         m_pPreview->stop();
     } else {
@@ -305,8 +335,9 @@ void DlgAutoDJTransitions::slotUpdatePreviewButton() {
     pushButtonPreview->setEnabled(
             isActive || (hasTransition && m_headphonesEnabled.toBool()));
     pushButtonPreview->setToolTip(m_headphonesEnabled.toBool()
-                    ? tr("Plays the transition in the headphones only, from shortly "
-                         "before the fade until shortly after it.")
+                    ? tr("Plays the transition in the headphones only. Changing it "
+                         "meanwhile plays it again.") +
+                            QStringLiteral("\n\n") + tr("Shortcut: P")
                     : tr("Select a headphone output in the sound hardware "
                          "preferences to preview transitions."));
 }

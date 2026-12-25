@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QTimer>
 
 #include "control/controlproxy.h"
 #include "control/pollingcontrolproxy.h"
@@ -10,8 +11,8 @@
 class BaseTrackPlayer;
 class PlayerManagerInterface;
 
-/// Plays an Auto DJ transition in the headphones, from shortly before the fade
-/// until shortly after it. It uses two preview decks, so that neither the main
+/// Plays an Auto DJ transition in the headphones, from some seconds before the
+/// fade until some seconds after it. It uses two preview decks, so that neither the main
 /// mix nor the preview deck of the library is affected.
 class AutoDJTransitionPreview : public QObject {
     Q_OBJECT
@@ -32,8 +33,11 @@ class AutoDJTransitionPreview : public QObject {
     AutoDJTransitionPreview(QObject* pParent, PlayerManagerInterface* pPlayerManager);
     ~AutoDJTransitionPreview() override;
 
-    /// Sets the transition to play. Stops if another one is playing.
+    /// Sets the transition to play. If it is playing already, it starts again
+    /// once it no longer changes. A transition of other tracks stops.
     void setTransition(const Transition& transition);
+    void setSecondsBeforeFade(double seconds);
+    void setSecondsAfterFade(double seconds);
     void start();
 
     bool isActive() const {
@@ -49,6 +53,7 @@ class AutoDJTransitionPreview : public QObject {
     void positionChanged(double second);
 
   private slots:
+    void slotPlayIfLoaded();
     void slotTrackLoaded(DeckAttributes* pDeck);
     void slotPlayerEmpty(DeckAttributes* pDeck);
     void slotPlayChanged(DeckAttributes* pDeck, bool playing);
@@ -63,7 +68,6 @@ class AutoDJTransitionPreview : public QObject {
     };
 
     void connectDeck(DeckAttributes* pDeck);
-    void playIfLoaded();
     void setCrossfader(double position);
 
     BaseTrackPlayer* const m_pFromPlayer;
@@ -76,6 +80,10 @@ class AutoDJTransitionPreview : public QObject {
     PollingControlProxy m_xFaderMode;
     PollingControlProxy m_xFaderCurve;
     PollingControlProxy m_xFaderCalibration;
+    QTimer m_restartTimer;
     Transition m_transition;
+    double m_secondsBeforeFade;
+    double m_secondsAfterFade;
+    double m_beginSecond;
     State m_state;
 };

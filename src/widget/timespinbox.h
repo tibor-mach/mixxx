@@ -12,4 +12,7 @@ class TimeSpinBox : public QDoubleSpinBox {
     QString textFromValue(double value) const override;
     double valueFromText(const QString& text) const override;
     QValidator::State validate(QString& input, int& pos) const override;
+
+  protected:
+    bool event(QEvent* pEvent) override;
 };

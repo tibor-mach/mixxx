@@ -189,7 +189,53 @@
          </property>
         </widget>
        </item>
-       <item row="7" column="0" colspan="2">
+       <item row="7" column="0">
+        <widget class="QLabel" name="labelPreviewBefore">
+         <property name="text">
+          <string>Preview be&amp;fore the fade:</string>
+         </property>
+         <property name="buddy">
+          <cstring>spinBoxPreviewBefore</cstring>
+         </property>
+        </widget>
+       </item>
+       <item row="7" column="1">
+        <widget class="TimeSpinBox" name="spinBoxPreviewBefore">
+         <property name="maximum">
+          <double>300.000000000000000</double>
+         </property>
+         <property name="singleStep">
+          <double>1.000000000000000</double>
+         </property>
+         <property name="keyboardTracking">
+          <bool>false</bool>
+         </property>
+        </widget>
+       </item>
+       <item row="8" column="0">
+        <widget class="QLabel" name="labelPreviewAfter">
+         <property name="text">
+          <string>Preview &amp;after the fade:</string>
+         </property>
+         <property name="buddy">
+          <cstring>spinBoxPreviewAfter</cstring>
+         </property>
+        </widget>
+       </item>
+       <item row="8" column="1">
+        <widget class="TimeSpinBox" name="spinBoxPreviewAfter">
+         <property name="maximum">
+          <double>300.000000000000000</double>
+         </property>
+         <property name="singleStep">
+          <double>1.000000000000000</double>
+         </property>
+         <property name="keyboardTracking">
+          <bool>false</bool>
+         </property>
+        </widget>
+       </item>
+       <item row="9" column="0" colspan="2">
         <widget class="QPushButton" name="pushButtonPreview">
          <property name="text">
           <string notr="true"/>
@@ -199,7 +245,7 @@
          </property>
         </widget>
        </item>
-       <item row="8" column="0" colspan="2">
+       <item row="10" column="0" colspan="2">
         <widget class="QPushButton" name="pushButtonReset">
          <property name="text">
           <string>&amp;Reset to Automatic</string>

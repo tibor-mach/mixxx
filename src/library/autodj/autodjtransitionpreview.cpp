@@ -2,6 +2,7 @@
 
 #include <QSignalBlocker>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 #include "engine/enginexfader.h"
@@ -14,14 +15,10 @@ namespace {
 // The first preview deck is the one of the library and the skins.
 constexpr int kFromPreviewDeckIndex = 1;
 constexpr int kToPreviewDeckIndex = 2;
-constexpr double kSecondsBeforeFade = 5.0;
-constexpr double kSecondsAfterFade = 5.0;
+// Dragging a position or stepping through values must not start it every time.
+constexpr std::chrono::milliseconds kRestartDelay(400);
 // A position further away from the requested one was reported before the seek.
 constexpr double kMaximumSecondsAfterSeek = 1.0;
-
-double playBegin(double fadeBegin) {
-    return std::max(fadeBegin - kSecondsBeforeFade, 0.0);
-}
 
 double endSecond(const DeckAttributes& deck) {
     return deck.trackEndPosition().value() / deck.sampleRate();
@@ -56,9 +53,15 @@ AutoDJTransitionPreview::AutoDJTransitionPreview(
           m_xFaderCurve(EngineXfader::kXfaderConfigKey, QStringLiteral("xFaderCurve")),
           m_xFaderCalibration(EngineXfader::kXfaderConfigKey, QStringLiteral("xFaderCalibration")),
           m_transition{},
+          m_secondsBeforeFade(0.0),
+          m_secondsAfterFade(0.0),
+          m_beginSecond(0.0),
           m_state(State::Stopped) {
     connectDeck(&m_fromDeck);
     connectDeck(&m_toDeck);
+    m_restartTimer.setSingleShot(true);
+    m_restartTimer.setInterval(kRestartDelay);
+    connect(&m_restartTimer, &QTimer::timeout, this, &AutoDJTransitionPreview::slotPlayIfLoaded);
     // With quantize the engine would move the tracks to the beat of the main mix.
     PollingControlProxy(m_fromDeck.group, QStringLiteral("quantize")).set(0.0);
     PollingControlProxy(m_toDeck.group, QStringLiteral("quantize")).set(0.0);
@@ -93,13 +96,25 @@ void AutoDJTransitionPreview::setTransition(const Transition& transition) {
     if (transition == m_transition) {
         return;
     }
-    // Loading a track for the first time may correct its duration, which
-    // changes the automatic transition.
-    if (m_state != State::Loading || transition.pFromTrack != m_transition.pFromTrack ||
+    if (transition.pFromTrack != m_transition.pFromTrack ||
             transition.pToTrack != m_transition.pToTrack) {
         stop();
     }
     m_transition = transition;
+    if (m_state != State::Stopped) {
+        m_state = State::Loading;
+        m_fromDeck.stop();
+        m_toDeck.stop();
+        m_restartTimer.start();
+    }
+}
+
+void AutoDJTransitionPreview::setSecondsBeforeFade(double seconds) {
+    m_secondsBeforeFade = seconds;
+}
+
+void AutoDJTransitionPreview::setSecondsAfterFade(double seconds) {
+    m_secondsAfterFade = seconds;
 }
 
 void AutoDJTransitionPreview::start() {
@@ -111,7 +126,7 @@ void AutoDJTransitionPreview::start() {
     loadTrack(m_pFromPlayer, &m_fromDeck, m_transition.pFromTrack);
     loadTrack(m_pToPlayer, &m_toDeck, m_transition.pToTrack);
     emit activeChanged(true);
-    playIfLoaded();
+    slotPlayIfLoaded();
 }
 
 void AutoDJTransitionPreview::stop() {
@@ -119,6 +134,7 @@ void AutoDJTransitionPreview::stop() {
         return;
     }
     m_state = State::Stopped;
+    m_restartTimer.stop();
     m_fromDeck.stop();
     m_toDeck.stop();
     m_fromPregain.set(1.0);
@@ -128,7 +144,7 @@ void AutoDJTransitionPreview::stop() {
 
 void AutoDJTransitionPreview::slotTrackLoaded(DeckAttributes* pDeck) {
     pDeck->loading = false;
-    playIfLoaded();
+    slotPlayIfLoaded();
 }
 
 void AutoDJTransitionPreview::slotPlayerEmpty(DeckAttributes* pDeck) {
@@ -136,8 +152,9 @@ void AutoDJTransitionPreview::slotPlayerEmpty(DeckAttributes* pDeck) {
     stop();
 }
 
-void AutoDJTransitionPreview::playIfLoaded() {
-    if (m_state != State::Loading || m_fromDeck.loading || m_toDeck.loading) {
+void AutoDJTransitionPreview::slotPlayIfLoaded() {
+    if (m_state != State::Loading || m_fromDeck.loading || m_toDeck.loading ||
+            m_restartTimer.isActive()) {
         return;
     }
     m_state = State::Seeking;
@@ -145,9 +162,9 @@ void AutoDJTransitionPreview::playIfLoaded() {
     // Both tracks play from the beginning, the to track silently until the fade
     // begins. Starting it only then would be late by the time that a change of
     // the play position takes to arrive here.
-    const double begin = playBegin(m_transition.fadeBegin);
-    m_fromDeck.setPlayPosition(begin / endSecond(m_fromDeck));
-    m_toDeck.setPlayPosition((m_transition.start + begin - m_transition.fadeBegin) /
+    m_beginSecond = std::max(m_transition.fadeBegin - m_secondsBeforeFade, 0.0);
+    m_fromDeck.setPlayPosition(m_beginSecond / endSecond(m_fromDeck));
+    m_toDeck.setPlayPosition((m_transition.start + m_beginSecond - m_transition.fadeBegin) /
             endSecond(m_toDeck));
     m_fromDeck.play();
     m_toDeck.play();
@@ -167,13 +184,13 @@ void AutoDJTransitionPreview::slotPlayPositionChanged(DeckAttributes* pDeck, dou
     const double second = m_transition.fadeBegin +
             playPosition * endSecond(m_toDeck) - m_transition.start;
     if (m_state == State::Seeking) {
-        if (std::abs(second - playBegin(m_transition.fadeBegin)) > kMaximumSecondsAfterSeek) {
+        if (std::abs(second - m_beginSecond) > kMaximumSecondsAfterSeek) {
             return;
         }
         m_state = State::Playing;
     }
     emit positionChanged(second);
-    if (second >= m_transition.fadeEnd + kSecondsAfterFade) {
+    if (second >= m_transition.fadeEnd + m_secondsAfterFade) {
         stop();
     } else if (second >= m_transition.fadeEnd) {
         setCrossfader(1.0);
