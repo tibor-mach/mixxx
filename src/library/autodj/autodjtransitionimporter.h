@@ -41,8 +41,8 @@ class AutoDJTransitionImporter {
     Result result() const;
 
   private:
-    QString trackLocation(const mixxx::autodjtransitionfile::Track& track) const;
-    TrackId findTrack(const mixxx::autodjtransitionfile::Track& track) const;
+    QString absolutePath(const mixxx::autodjtransitionfile::TrackLocation& track) const;
+    TrackId findTrack(const mixxx::autodjtransitionfile::TrackLocation& track) const;
     bool hasTrackInFolder(const QString& folder) const;
 
     const TrackCollectionManager* const m_pTrackCollectionManager;

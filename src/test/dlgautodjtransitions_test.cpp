@@ -218,15 +218,17 @@ TEST_F(DlgAutoDJTransitionsTest, SnapTimelineDragToBeats) {
     dragTimeline(pTimeline, QPointF(875, 20), QPointF(883, 20), Qt::ShiftModifier);
     releaseTimeline(pTimeline, QPointF(883, 20));
     EXPECT_NEAR(88.3,
-            storedTransition(pFirstTrack, pSecondTrack)->fadeEndPosition.value() /
-                    pFirstTrack->getSampleRate(),
+            storedTransition(pFirstTrack, pSecondTrack)
+                    ->toSeconds(pFirstTrack, pSecondTrack)
+                    .fadeEnd,
             1e-9);
     // The second track has no beats to align.
     dragTimeline(pTimeline, QPointF(800, 80), QPointF(797, 80));
     releaseTimeline(pTimeline, QPointF(797, 80));
     EXPECT_NEAR(30.3,
-            storedTransition(pFirstTrack, pSecondTrack)->startPosition.value() /
-                    pSecondTrack->getSampleRate(),
+            storedTransition(pFirstTrack, pSecondTrack)
+                    ->toSeconds(pFirstTrack, pSecondTrack)
+                    .start,
             1e-9);
 }
 

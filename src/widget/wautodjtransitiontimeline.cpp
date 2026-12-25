@@ -53,9 +53,7 @@ WAutoDJTransitionTimeline::WAutoDJTransitionTimeline(QWidget* pParent)
                   QStringLiteral("[Waveform]"),
                   QStringLiteral("WaveformOverviewType"),
                   this)),
-          m_fadeBegin(0.0),
-          m_fadeEnd(0.0),
-          m_start(0.0) {
+          m_transition{} {
     connect(m_pCache,
             &OverviewCache::overviewReady,
             this,
@@ -87,22 +85,18 @@ void WAutoDJTransitionTimeline::setSignalColors(const WaveformSignalColors& sign
 
 void WAutoDJTransitionTimeline::setTransition(const TrackPointer& pFromTrack,
         const TrackPointer& pToTrack,
-        double fadeBegin,
-        double fadeEnd,
-        double start) {
+        const AutoDJTransition::Seconds& transition) {
     if (pFromTrack != m_pFromTrack || pToTrack != m_pToTrack) {
         m_zoomedRange.reset();
     }
     m_pFromTrack = pFromTrack;
     m_pToTrack = pToTrack;
-    m_fadeBegin = fadeBegin;
-    m_fadeEnd = fadeEnd;
-    m_start = start;
+    m_transition = transition;
     update();
 }
 
 void WAutoDJTransitionTimeline::clearTransition() {
-    setTransition(TrackPointer(), TrackPointer(), 0.0, 0.0, 0.0);
+    setTransition(TrackPointer(), TrackPointer(), {});
 }
 
 void WAutoDJTransitionTimeline::setPlayPosition(double second) {
@@ -143,9 +137,15 @@ void WAutoDJTransitionTimeline::paintEvent(QPaintEvent*) {
 
     QPainter painter(this);
     // The from track stops at the fade end, the to track plays from its start.
-    drawLane(&painter, fromLane, fromLane.left(), geometry.fromTrackX(m_fadeEnd), m_pFromTrack);
-    drawLane(&painter, toLane, geometry.toTrackX(m_start), toLane.right(), m_pToTrack);
-    drawFade(&painter, geometry.fromTrackX(m_fadeBegin), geometry.fromTrackX(m_fadeEnd));
+    drawLane(&painter,
+            fromLane,
+            fromLane.left(),
+            geometry.fromTrackX(m_transition.fadeEnd),
+            m_pFromTrack);
+    drawLane(&painter, toLane, geometry.toTrackX(m_transition.start), toLane.right(), m_pToTrack);
+    drawFade(&painter,
+            geometry.fromTrackX(m_transition.fadeBegin),
+            geometry.fromTrackX(m_transition.fadeEnd));
     if (m_playPosition) {
         const double playPositionX = geometry.fromTrackX(*m_playPosition);
         painter.setPen(kPlayPositionColor);
@@ -165,9 +165,7 @@ void WAutoDJTransitionTimeline::mousePressEvent(QMouseEvent* pEvent) {
     m_drag = Drag{handle,
             pEvent->position().x(),
             m_zoomedRange.value_or(fullRange()),
-            m_fadeBegin,
-            m_fadeEnd,
-            m_start};
+            m_transition};
     updateCursor(pEvent->position());
     emit dragStarted();
 }
@@ -189,19 +187,19 @@ void WAutoDJTransitionTimeline::mouseMoveEvent(QMouseEvent* pEvent) {
     using namespace mixxx::autodjtransitionsnapping;
     switch (m_drag->handle) {
     case Geometry::Handle::Fade:
-        emit fadeMoved(snapToBeat(pFromTrackBeats, m_drag->fadeBegin + offset));
+        emit fadeMoved(snapToBeat(pFromTrackBeats, m_drag->transition.fadeBegin + offset));
         break;
     case Geometry::Handle::FadeBegin:
-        emit fadeBeginMoved(snapToBeat(pFromTrackBeats, m_drag->fadeBegin + offset));
+        emit fadeBeginMoved(snapToBeat(pFromTrackBeats, m_drag->transition.fadeBegin + offset));
         break;
     case Geometry::Handle::FadeEnd:
-        emit fadeEndMoved(snapToBeat(pFromTrackBeats, m_drag->fadeEnd + offset));
+        emit fadeEndMoved(snapToBeat(pFromTrackBeats, m_drag->transition.fadeEnd + offset));
         break;
     case Geometry::Handle::ToTrack:
         emit toTrackMoved(snapStartToBeats(pFromTrackBeats,
                 pToTrackBeats,
-                m_drag->fadeBegin,
-                m_drag->start - offset));
+                m_drag->transition.fadeBegin,
+                m_drag->transition.start - offset));
         break;
     case Geometry::Handle::None:
         break;
@@ -259,7 +257,7 @@ void WAutoDJTransitionTimeline::keyPressEvent(QKeyEvent* pEvent) {
 
 mixxx::AutoDJTransitionTimelineGeometry::Range WAutoDJTransitionTimeline::fullRange() const {
     return Geometry::fullRange(
-            m_pFromTrack->getDuration(), m_pToTrack->getDuration(), m_fadeBegin, m_start);
+            m_pFromTrack->getDuration(), m_pToTrack->getDuration(), m_transition);
 }
 
 mixxx::AutoDJTransitionTimelineGeometry WAutoDJTransitionTimeline::timelineGeometry() const {
@@ -268,9 +266,7 @@ mixxx::AutoDJTransitionTimelineGeometry WAutoDJTransitionTimeline::timelineGeome
     // One pixel less, so that lines at both ends are visible.
     return Geometry(m_pFromTrack->getDuration(),
             m_pToTrack->getDuration(),
-            m_fadeBegin,
-            m_fadeEnd,
-            m_start,
+            m_transition,
             visibleRange,
             QSizeF(width() - 1, height()));
 }

@@ -301,6 +301,16 @@ WTrackTableViewHeader::down-arrow {
     background-color: #3D3E3F;
     border: 1px solid #3D3E3F;
   }
+  #LibraryFeatureControls QPushButton:checked {
+    color: #000;
+    background-color: #B79E00;
+    border: 1px solid #B79E00;
+  }
+
+#LibraryFeatureControls QRadioButton::indicator:checked {
+  image: url(skin:/btn/btn_lib_radio_button_on_mustard.svg) center center;
+}
+
 /* Custom transition symbol in the AutoDJ queue */
 #DlgAutoDJ {
   qproperty-customTransitionColor: #B79E00;
@@ -322,16 +332,6 @@ WTrackTableViewHeader::down-arrow {
 #DlgAutoDJTransitions QDoubleSpinBox::up-button,
 #DlgAutoDJTransitions QDoubleSpinBox::down-button {
   background-color: #5C5B5D;
-}
-
-  #LibraryFeatureControls QPushButton:checked {
-    color: #000;
-    background-color: #B79E00;
-    border: 1px solid #B79E00;
-  }
-
-#LibraryFeatureControls QRadioButton::indicator:checked {
-  image: url(skin:/btn/btn_lib_radio_button_on_mustard.svg) center center;
 }
 
 WRateRange {

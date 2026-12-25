@@ -162,9 +162,10 @@ void AutoDJTransitionPreview::slotPlayIfLoaded() {
     // Both tracks play from the beginning, the to track silently until the fade
     // begins. Starting it only then would be late by the time that a change of
     // the play position takes to arrive here.
-    m_beginSecond = std::max(m_transition.fadeBegin - m_secondsBeforeFade, 0.0);
+    const AutoDJTransition::Seconds& seconds = m_transition.seconds;
+    m_beginSecond = std::max(seconds.fadeBegin - m_secondsBeforeFade, 0.0);
     m_fromDeck.setPlayPosition(m_beginSecond / endSecond(m_fromDeck));
-    m_toDeck.setPlayPosition((m_transition.start + m_beginSecond - m_transition.fadeBegin) /
+    m_toDeck.setPlayPosition((seconds.start + m_beginSecond - seconds.fadeBegin) /
             endSecond(m_toDeck));
     m_fromDeck.play();
     m_toDeck.play();
@@ -181,8 +182,9 @@ void AutoDJTransitionPreview::slotPlayPositionChanged(DeckAttributes* pDeck, dou
     if (pDeck != &m_toDeck || m_state == State::Stopped || m_state == State::Loading) {
         return;
     }
-    const double second = m_transition.fadeBegin +
-            playPosition * endSecond(m_toDeck) - m_transition.start;
+    const AutoDJTransition::Seconds& seconds = m_transition.seconds;
+    const double second = seconds.fadeBegin +
+            playPosition * endSecond(m_toDeck) - seconds.start;
     if (m_state == State::Seeking) {
         if (std::abs(second - m_beginSecond) > kMaximumSecondsAfterSeek) {
             return;
@@ -190,14 +192,14 @@ void AutoDJTransitionPreview::slotPlayPositionChanged(DeckAttributes* pDeck, dou
         m_state = State::Playing;
     }
     emit positionChanged(second);
-    if (second >= m_transition.fadeEnd + m_secondsAfterFade) {
+    if (second >= seconds.fadeEnd + m_secondsAfterFade) {
         stop();
-    } else if (second >= m_transition.fadeEnd) {
+    } else if (second >= seconds.fadeEnd) {
         setCrossfader(1.0);
         m_fromDeck.stop();
-    } else if (second >= m_transition.fadeBegin) {
-        const double progress = (second - m_transition.fadeBegin) /
-                (m_transition.fadeEnd - m_transition.fadeBegin);
+    } else if (second >= seconds.fadeBegin) {
+        const double progress = (second - seconds.fadeBegin) /
+                (seconds.fadeEnd - seconds.fadeBegin);
         setCrossfader(std::lerp(m_transition.startCenter ? 0.0 : -1.0, 1.0, progress));
     }
 }

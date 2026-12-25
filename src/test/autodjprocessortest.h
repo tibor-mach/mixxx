@@ -328,14 +328,10 @@ class AutoDJTrackPairTest : public AutoDJProcessorTest {
             double fadeBeginSecond,
             double fadeEndSecond,
             double startSecond) {
-        const double fromSampleRate = pFromTrack->getSampleRate();
-        const double toSampleRate = pToTrack->getSampleRate();
         EXPECT_TRUE(internalCollection()->saveAutoDJTransitions(
-                {AutoDJTransition{pFromTrack->getId(),
-                        pToTrack->getId(),
-                        mixxx::audio::FramePos(fadeBeginSecond * fromSampleRate),
-                        mixxx::audio::FramePos(fadeEndSecond * fromSampleRate),
-                        mixxx::audio::FramePos(startSecond * toSampleRate)}}));
+                {AutoDJTransition::fromSeconds(pFromTrack,
+                        pToTrack,
+                        {fadeBeginSecond, fadeEndSecond, startSecond})}));
     }
 
     // Plays pFromTrack on deck 1, enables Auto DJ with pToTrack in the queue
@@ -377,11 +373,10 @@ class AutoDJTrackPairTest : public AutoDJProcessorTest {
             double startSecond) const {
         const std::optional<AutoDJTransition> transition = storedTransition(pFromTrack, pToTrack);
         ASSERT_TRUE(transition);
-        const double fromSampleRate = pFromTrack->getSampleRate();
-        const double toSampleRate = pToTrack->getSampleRate();
-        EXPECT_DOUBLE_EQ(fadeBeginSecond, transition->fadeBeginPosition.value() / fromSampleRate);
-        EXPECT_DOUBLE_EQ(fadeEndSecond, transition->fadeEndPosition.value() / fromSampleRate);
-        EXPECT_DOUBLE_EQ(startSecond, transition->startPosition.value() / toSampleRate);
+        const AutoDJTransition::Seconds seconds = transition->toSeconds(pFromTrack, pToTrack);
+        EXPECT_DOUBLE_EQ(fadeBeginSecond, seconds.fadeBegin);
+        EXPECT_DOUBLE_EQ(fadeEndSecond, seconds.fadeEnd);
+        EXPECT_DOUBLE_EQ(startSecond, seconds.start);
     }
 
     void queueTracks(std::initializer_list<TrackPointer> tracks) {

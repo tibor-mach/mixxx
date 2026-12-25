@@ -1,7 +1,25 @@
 #include "library/autodj/autodjtransition.h"
 
-#include "library/autodj/track/trackattributes.h"
+#include "library/autodj/track/trackordeckattributes.h"
 #include "track/track.h"
+
+// static
+AutoDJTransition AutoDJTransition::fromSeconds(const TrackPointer& pFromTrack,
+        const TrackPointer& pToTrack,
+        const Seconds& seconds) {
+    return AutoDJTransition{pFromTrack->getId(),
+            pToTrack->getId(),
+            mixxx::audio::FramePos(seconds.fadeBegin * pFromTrack->getSampleRate()),
+            mixxx::audio::FramePos(seconds.fadeEnd * pFromTrack->getSampleRate()),
+            mixxx::audio::FramePos(seconds.start * pToTrack->getSampleRate())};
+}
+
+AutoDJTransition::Seconds AutoDJTransition::toSeconds(
+        const TrackPointer& pFromTrack, const TrackPointer& pToTrack) const {
+    return Seconds{fadeBeginPosition.value() / pFromTrack->getSampleRate(),
+            fadeEndPosition.value() / pFromTrack->getSampleRate(),
+            startPosition.value() / pToTrack->getSampleRate()};
+}
 
 bool AutoDJTransition::isValid(mixxx::audio::FramePos fromTrackEndPosition,
         mixxx::audio::FramePos toTrackEndPosition) const {
@@ -24,13 +42,18 @@ bool AutoDJTransition::toTrackCoversFade(double toTrackStartSecond,
             toTrackDurationSeconds;
 }
 
-bool AutoDJTransition::fitsTracks(
-        const TrackPointer& pFromTrack, const TrackPointer& pToTrack) const {
-    const mixxx::audio::FramePos toTrackEndPosition = TrackAttributes(pToTrack).trackEndPosition();
-    return isValid(TrackAttributes(pFromTrack).trackEndPosition(), toTrackEndPosition) &&
-            toTrackCoversFade(startPosition.value() / pToTrack->getSampleRate(),
-                    (fadeEndPosition - fadeBeginPosition) / pFromTrack->getSampleRate(),
-                    toTrackEndPosition.value() / pToTrack->getSampleRate());
+bool AutoDJTransition::fitsTracks(const TrackOrDeckAttributes& fromTrack,
+        const TrackOrDeckAttributes& toTrack) const {
+    if (!fromTrack.sampleRate().isValid() || !toTrack.sampleRate().isValid() ||
+            !isValid(fromTrack.trackEndPosition(), toTrack.trackEndPosition())) {
+        return false;
+    }
+    const double fadeSeconds = (fadeEndPosition - fadeBeginPosition) /
+            fromTrack.sampleRate() / fromTrack.rateRatio();
+    return toTrackCoversFade(
+            startPosition.value() / toTrack.sampleRate() / toTrack.rateRatio(),
+            fadeSeconds,
+            toTrack.trackEndPosition().value() / toTrack.sampleRate() / toTrack.rateRatio());
 }
 
 QDebug operator<<(QDebug debug, const AutoDJTransition& transition) {

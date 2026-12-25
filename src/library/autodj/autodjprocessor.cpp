@@ -1824,37 +1824,32 @@ void AutoDJProcessor::useFixedFadeTime(
     }
 }
 
+std::optional<AutoDJTransition> AutoDJProcessor::getCustomTransition(
+        TrackId fromTrackId, TrackId toTrackId) const {
+    if (!fromTrackId.isValid() || !toTrackId.isValid()) {
+        return std::nullopt;
+    }
+    return m_pTrackCollectionManager->internalCollection()->getAutoDJTransitionDAO().getTransition(
+            fromTrackId, toTrackId);
+}
+
 std::optional<AutoDJTransition> AutoDJProcessor::getApplicableCustomTransition(
         TrackOrDeckAttributes* pFromDeck,
         TrackOrDeckAttributes* pToDeck,
         double fromDeckSecond) {
-    const TrackId fromTrackId = pFromDeck->getLoadedTrack()->getId();
-    const TrackId toTrackId = pToDeck->getLoadedTrack()->getId();
-    if (!fromTrackId.isValid() || !toTrackId.isValid()) {
-        return std::nullopt;
-    }
-    const std::optional<AutoDJTransition> transition =
-            m_pTrackCollectionManager->internalCollection()
-                    ->getAutoDJTransitionDAO()
-                    .getTransition(fromTrackId, toTrackId);
+    const std::optional<AutoDJTransition> transition = getCustomTransition(
+            pFromDeck->getLoadedTrack()->getId(), pToDeck->getLoadedTrack()->getId());
     if (!transition) {
         return std::nullopt;
     }
-    const double fadeBeginSecond =
-            framePositionToSeconds(transition->fadeBeginPosition, pFromDeck);
-    if (!transition->isValid(pFromDeck->trackEndPosition(), pToDeck->trackEndPosition()) ||
-            !AutoDJTransition::toTrackCoversFade(
-                    framePositionToSeconds(transition->startPosition, pToDeck),
-                    framePositionToSeconds(transition->fadeEndPosition, pFromDeck) -
-                            fadeBeginSecond,
-                    getEndSecond(pToDeck))) {
+    if (!transition->fitsTracks(*pFromDeck, *pToDeck)) {
         if (kLogger.debugEnabled()) {
             kLogger.debug() << "Ignoring custom transition that does not fit the tracks"
                             << *transition;
         }
         return std::nullopt;
     }
-    if (fromDeckSecond > fadeBeginSecond) {
+    if (fromDeckSecond > framePositionToSeconds(transition->fadeBeginPosition, pFromDeck)) {
         if (kLogger.debugEnabled()) {
             kLogger.debug() << "Ignoring custom transition behind the play position"
                             << fromDeckSecond << *transition;
@@ -1871,15 +1866,10 @@ bool AutoDJProcessor::hasCustomTransitionToNextTrack(int row) const {
     if (!m_customTransitionsEnabled || row + 1 >= m_pAutoDJTableModel->rowCount()) {
         return false;
     }
-    const TrackId fromTrackId =
-            m_pAutoDJTableModel->getTrackId(m_pAutoDJTableModel->index(row, 0));
-    const TrackId toTrackId =
-            m_pAutoDJTableModel->getTrackId(m_pAutoDJTableModel->index(row + 1, 0));
-    return fromTrackId.isValid() && toTrackId.isValid() &&
-            m_pTrackCollectionManager->internalCollection()
-                    ->getAutoDJTransitionDAO()
-                    .getTransition(fromTrackId, toTrackId)
-                    .has_value();
+    return getCustomTransition(
+            m_pAutoDJTableModel->getTrackId(m_pAutoDJTableModel->index(row, 0)),
+            m_pAutoDJTableModel->getTrackId(m_pAutoDJTableModel->index(row + 1, 0)))
+            .has_value();
 }
 
 bool AutoDJProcessor::queueHasCustomTransition() const {
@@ -2122,10 +2112,7 @@ void AutoDJProcessor::setCustomTransitionsEnabled(bool enabled) {
 
     // Only re-cue the to deck if this changes the current transition.
     const auto [pFromTrack, pToTrack] = getCurrentTransitionTracks();
-    if (pFromTrack &&
-            m_pTrackCollectionManager->internalCollection()
-                    ->getAutoDJTransitionDAO()
-                    .getTransition(pFromTrack->getId(), pToTrack->getId())) {
+    if (pFromTrack && getCustomTransition(pFromTrack->getId(), pToTrack->getId())) {
         applyCustomTransitionChanges({{pFromTrack->getId(), pToTrack->getId()}});
     } else {
         updateQueueDuration();

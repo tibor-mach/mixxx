@@ -5,6 +5,7 @@
 #include <cmath>
 #include <optional>
 
+#include "library/autodj/track/trackattributes.h"
 #include "library/trackcollection.h"
 #include "library/trackcollectionmanager.h"
 #include "track/track.h"
@@ -62,27 +63,22 @@ AutoDJTransitionImporter::Result AutoDJTransitionImporter::result() const {
         if (!pFromTrack || !pToTrack) {
             result.missingTracksCount++;
             if (!pFromTrack) {
-                result.missingTracks << trackLocation(transition.fromTrack);
+                result.missingTracks << absolutePath(transition.fromTrack);
             }
             if (!pToTrack) {
-                result.missingTracks << trackLocation(transition.toTrack);
+                result.missingTracks << absolutePath(transition.toTrack);
             }
             continue;
         }
-        const AutoDJTransition imported{pFromTrack->getId(),
-                pToTrack->getId(),
-                mixxx::audio::FramePos(transition.fadeBeginSecond * pFromTrack->getSampleRate()),
-                mixxx::audio::FramePos(transition.fadeEndSecond * pFromTrack->getSampleRate()),
-                mixxx::audio::FramePos(transition.startSecond * pToTrack->getSampleRate())};
+        const AutoDJTransition imported =
+                AutoDJTransition::fromSeconds(pFromTrack, pToTrack, transition.seconds);
         const std::optional<AutoDJTransition> stored =
                 m_pTrackCollectionManager->internalCollection()
                         ->getAutoDJTransitionDAO()
                         .getTransition(imported.fromTrackId, imported.toTrackId);
         if (stored && isSameTransition(*stored, imported)) {
             result.unchangedCount++;
-        } else if (!pFromTrack->getSampleRate().isValid() ||
-                !pToTrack->getSampleRate().isValid() ||
-                !imported.fitsTracks(pFromTrack, pToTrack)) {
+        } else if (!imported.fitsTracks(TrackAttributes(pFromTrack), TrackAttributes(pToTrack))) {
             result.unfitCount++;
         } else if (stored) {
             result.changedTransitions.append(imported);
@@ -95,8 +91,8 @@ AutoDJTransitionImporter::Result AutoDJTransitionImporter::result() const {
     return result;
 }
 
-QString AutoDJTransitionImporter::trackLocation(
-        const mixxx::autodjtransitionfile::Track& track) const {
+QString AutoDJTransitionImporter::absolutePath(
+        const mixxx::autodjtransitionfile::TrackLocation& track) const {
     if (track.folder.isEmpty()) {
         return track.path;
     }
@@ -104,9 +100,9 @@ QString AutoDJTransitionImporter::trackLocation(
 }
 
 TrackId AutoDJTransitionImporter::findTrack(
-        const mixxx::autodjtransitionfile::Track& track) const {
+        const mixxx::autodjtransitionfile::TrackLocation& track) const {
     return m_pTrackCollectionManager->internalCollection()->getTrackIdByLocation(
-            trackLocation(track));
+            absolutePath(track));
 }
 
 bool AutoDJTransitionImporter::hasTrackInFolder(const QString& folder) const {

@@ -5,8 +5,8 @@
 #include "test/librarytest.h"
 #include "track/track.h"
 
+using mixxx::autodjtransitionfile::TrackLocation;
 using mixxx::autodjtransitionfile::Transition;
-using FileTrack = mixxx::autodjtransitionfile::Track;
 
 namespace {
 
@@ -54,9 +54,9 @@ TEST_F(AutoDJTransitionImporterTest, ExportAndImport) {
     const QList<Transition> transitions =
             mixxx::autodjtransitionfile::readFromLibrary(*trackCollectionManager());
     ASSERT_EQ(1, transitions.size());
-    EXPECT_EQ((FileTrack{m_folder, kPath1}), transitions.first().fromTrack);
-    EXPECT_EQ((FileTrack{m_folder, kPath2}), transitions.first().toTrack);
-    EXPECT_DOUBLE_EQ(30, transitions.first().startSecond);
+    EXPECT_EQ((TrackLocation{m_folder, kPath1}), transitions.first().fromTrack);
+    EXPECT_EQ((TrackLocation{m_folder, kPath2}), transitions.first().toTrack);
+    EXPECT_DOUBLE_EQ(30, transitions.first().seconds.start);
 
     const AutoDJTransitionImporter importer(trackCollectionManager(), transitions);
     EXPECT_TRUE(importer.missingFolders().isEmpty());
@@ -85,19 +85,19 @@ TEST_F(AutoDJTransitionImporterTest, ExportTrackOutsideOfMusicFolders) {
     const QList<Transition> transitions =
             mixxx::autodjtransitionfile::readFromLibrary(*trackCollectionManager());
     ASSERT_EQ(1, transitions.size());
-    EXPECT_EQ((FileTrack{QString(), m_pTrack1->getLocation()}), transitions.first().fromTrack);
+    EXPECT_EQ((TrackLocation{QString(), m_pTrack1->getLocation()}), transitions.first().fromTrack);
 
     const AutoDJTransitionImporter importer(trackCollectionManager(), transitions);
     EXPECT_EQ(1, importer.result().unchangedCount);
 }
 
 TEST_F(AutoDJTransitionImporterTest, ReplaceFolder) {
-    const FileTrack track1{kFolderOnOtherDevice, kPath1};
-    const FileTrack track2{kFolderOnOtherDevice, kPath2};
-    const FileTrack missingTrack{kFolderOnOtherDevice, QStringLiteral("missing.mp3")};
+    const TrackLocation track1{kFolderOnOtherDevice, kPath1};
+    const TrackLocation track2{kFolderOnOtherDevice, kPath2};
+    const TrackLocation missingTrack{kFolderOnOtherDevice, QStringLiteral("missing.mp3")};
     AutoDJTransitionImporter importer(trackCollectionManager(),
-            {Transition{track1, track2, 60, 80, 30},
-                    Transition{track2, missingTrack, 60, 80, 30}});
+            {Transition{track1, track2, {60, 80, 30}},
+                    Transition{track2, missingTrack, {60, 80, 30}}});
     EXPECT_EQ(QStringList{kFolderOnOtherDevice}, importer.missingFolders());
     EXPECT_EQ(2, importer.result().missingTracksCount);
 
@@ -116,15 +116,15 @@ TEST_F(AutoDJTransitionImporterTest, ReplaceFolder) {
 }
 
 TEST_F(AutoDJTransitionImporterTest, SkipUnfitTransitions) {
-    const FileTrack track1{m_folder, kPath1};
-    const FileTrack track2{m_folder, kPath2};
+    const TrackLocation track1{m_folder, kPath1};
+    const TrackLocation track2{m_folder, kPath2};
     const AutoDJTransitionImporter importer(trackCollectionManager(),
-            {Transition{track1, track2, -1, 80, 30},
-                    Transition{track1, track2, 80, 60, 30},
-                    Transition{track1, track2, 60, 101, 30},
-                    Transition{track1, track2, 60, 1e308, 30},
+            {Transition{track1, track2, {-1, 80, 30}},
+                    Transition{track1, track2, {80, 60, 30}},
+                    Transition{track1, track2, {60, 101, 30}},
+                    Transition{track1, track2, {60, 1e308, 30}},
                     // The to track would end during the fade.
-                    Transition{track1, track2, 60, 80, 90}});
+                    Transition{track1, track2, {60, 80, 90}}});
     EXPECT_EQ(5, importer.result().unfitCount);
     EXPECT_TRUE(importer.result().newTransitions.isEmpty());
 }

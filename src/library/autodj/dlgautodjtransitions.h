@@ -10,9 +10,9 @@
 
 class AutoDJProcessor;
 class AutoDJTransitionEditorModel;
-class AutoDJTransitionImporter;
 class AutoDJTransitionPreview;
 class PlayerManagerInterface;
+class TrackCollection;
 class TrackCollectionManager;
 class WaveformSignalColors;
 
@@ -39,23 +39,22 @@ class DlgAutoDJTransitions : public QDialog, public Ui::DlgAutoDJTransitions {
     void slotUndo();
     void slotRedo();
     void slotTransitionRestored(TrackPointer pFromTrack, TrackPointer pToTrack);
-    void slotExport();
-    void slotImport();
     void slotTogglePreview();
     void slotUpdatePreviewButton();
 
   private:
+    void setupList();
+    void setupForm();
+    void setupTimeline(const WaveformSignalColors& signalColors);
+    void setupUndo();
+    void setupPreview(const TrackCollection* pTrackCollection);
     int findRow(const TrackPointer& pFromTrack, const TrackPointer& pToTrack) const;
     int selectedRow() const;
     void selectRowIfPairIsUnlisted(int row);
     void setPosition(int role, double second);
-    QString lastDirectory() const;
-    void setLastDirectory(const QString& filePath);
-    bool locateMusicFolder(AutoDJTransitionImporter* pImporter, const QString& folder);
 
     const UserSettingsPointer m_pConfig;
     AutoDJProcessor* const m_pAutoDJProcessor;
-    TrackCollectionManager* const m_pTrackCollectionManager;
     const parented_ptr<AutoDJTransitionEditorModel> m_pModel;
     const parented_ptr<AutoDJTransitionPreview> m_pPreview;
     ControlProxy m_headphonesEnabled;

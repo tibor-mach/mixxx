@@ -32,32 +32,32 @@ namespace autodjtransitionfile {
 
 namespace {
 
-Track splitLocation(const QString& location, const QList<FileInfo>& rootDirs) {
+TrackLocation splitLocation(const QString& location, const QList<FileInfo>& rootDirs) {
     for (const auto& rootDir : rootDirs) {
         if (FileInfo::isRootSubCanonicalLocation(rootDir.location(), location)) {
-            return Track{rootDir.location(),
+            return TrackLocation{rootDir.location(),
                     QDir(rootDir.location()).relativeFilePath(location)};
         }
     }
-    return Track{QString(), location};
+    return TrackLocation{QString(), location};
 }
 
-QJsonObject trackToJson(const Track& track) {
+QJsonObject trackToJson(const TrackLocation& track) {
     return QJsonObject{{kFolderKey, track.folder}, {kPathKey, track.path}};
 }
 
-std::optional<Track> trackFromJson(const QJsonValue& json) {
+std::optional<TrackLocation> trackFromJson(const QJsonValue& json) {
     const QJsonValue folder = json[kFolderKey];
     const QJsonValue path = json[kPathKey];
     if (!folder.isString() || !path.isString()) {
         return std::nullopt;
     }
-    return Track{folder.toString(), path.toString()};
+    return TrackLocation{folder.toString(), path.toString()};
 }
 
 std::optional<Transition> transitionFromJson(const QJsonValue& json) {
-    const std::optional<Track> fromTrack = trackFromJson(json[kFromTrackKey]);
-    const std::optional<Track> toTrack = trackFromJson(json[kToTrackKey]);
+    const std::optional<TrackLocation> fromTrack = trackFromJson(json[kFromTrackKey]);
+    const std::optional<TrackLocation> toTrack = trackFromJson(json[kToTrackKey]);
     const QJsonValue fadeBeginSecond = json[kFadeBeginSecondKey];
     const QJsonValue fadeEndSecond = json[kFadeEndSecondKey];
     const QJsonValue startSecond = json[kStartSecondKey];
@@ -67,9 +67,7 @@ std::optional<Transition> transitionFromJson(const QJsonValue& json) {
     }
     return Transition{*fromTrack,
             *toTrack,
-            fadeBeginSecond.toDouble(),
-            fadeEndSecond.toDouble(),
-            startSecond.toDouble()};
+            {fadeBeginSecond.toDouble(), fadeEndSecond.toDouble(), startSecond.toDouble()}};
 }
 
 } // anonymous namespace
@@ -90,9 +88,7 @@ QList<Transition> readFromLibrary(const TrackCollectionManager& trackCollectionM
         }
         transitions.append(Transition{splitLocation(pFromTrack->getLocation(), rootDirs),
                 splitLocation(pToTrack->getLocation(), rootDirs),
-                transition.fadeBeginPosition.value() / pFromTrack->getSampleRate(),
-                transition.fadeEndPosition.value() / pFromTrack->getSampleRate(),
-                transition.startPosition.value() / pToTrack->getSampleRate()});
+                transition.toSeconds(pFromTrack, pToTrack)});
     }
     return transitions;
 }
@@ -102,9 +98,9 @@ QByteArray toJson(const QList<Transition>& transitions) {
     for (const auto& transition : transitions) {
         array.append(QJsonObject{{kFromTrackKey, trackToJson(transition.fromTrack)},
                 {kToTrackKey, trackToJson(transition.toTrack)},
-                {kFadeBeginSecondKey, transition.fadeBeginSecond},
-                {kFadeEndSecondKey, transition.fadeEndSecond},
-                {kStartSecondKey, transition.startSecond}});
+                {kFadeBeginSecondKey, transition.seconds.fadeBegin},
+                {kFadeEndSecondKey, transition.seconds.fadeEnd},
+                {kStartSecondKey, transition.seconds.start}});
     }
     return QJsonDocument(QJsonObject{{kVersionKey, kFormatVersion}, {kTransitionsKey, array}})
             .toJson();

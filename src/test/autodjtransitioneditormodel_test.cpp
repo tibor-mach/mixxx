@@ -409,13 +409,8 @@ TEST_F(AutoDJTransitionEditorModelTest, UndoImport) {
     enableAutoDJAndLoadNextTrack(pFirstTrack, pSecondTrack);
     queueTracks({pFirstTrack});
     ASSERT_EQ(2, model.rowCount());
-    const auto newTransition = [](const TrackPointer& pFirstTrack,
-                                       const TrackPointer& pSecondTrack) {
-        return AutoDJTransition{pFirstTrack->getId(),
-                pSecondTrack->getId(),
-                mixxx::audio::FramePos(50 * pFirstTrack->getSampleRate()),
-                mixxx::audio::FramePos(70 * pFirstTrack->getSampleRate()),
-                mixxx::audio::FramePos(20 * pSecondTrack->getSampleRate())};
+    const auto newTransition = [](const TrackPointer& pFromTrack, const TrackPointer& pToTrack) {
+        return AutoDJTransition::fromSeconds(pFromTrack, pToTrack, {50, 70, 20});
     };
 
     ASSERT_TRUE(model.importTransitions({}));
@@ -444,6 +439,13 @@ TEST_F(AutoDJTransitionEditorModelTest, TransitionModeChange) {
     pProcessor->setTransitionTime(20);
     EXPECT_FALSE(dataChangedSpy.isEmpty());
     expectTransitionAt(0, 80, 100, 0);
+}
+
+TEST_F(AutoDJTransitionEditorModelTest, StartsInCenter) {
+    queueTracks({pFirstTrack, pSecondTrack});
+    EXPECT_FALSE(dataAt(0, AutoDJTransitionEditorModel::StartsInCenterRole).toBool());
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedStartCenterSkipSilence);
+    EXPECT_TRUE(dataAt(0, AutoDJTransitionEditorModel::StartsInCenterRole).toBool());
 }
 
 TEST_F(AutoDJTransitionEditorModelTest, SavedTransitions) {

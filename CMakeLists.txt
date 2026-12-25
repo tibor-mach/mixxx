@@ -1475,10 +1475,12 @@ add_library(
   src/library/autodj/autodjpositiondelegate.cpp
   src/library/autodj/autodjprocessor.cpp
   src/library/autodj/autodjtransition.cpp
+  src/library/autodj/autodjtransitionediting.cpp
   src/library/autodj/autodjtransitioneditormodel.cpp
   src/library/autodj/autodjtransitionfile.cpp
   src/library/autodj/autodjtransitionimporter.cpp
   src/library/autodj/autodjtransitionpreview.cpp
+  src/library/autodj/autodjtransitiontransfer.cpp
   src/library/autodj/customtransitionicon.cpp
   src/library/autodj/dlgautodj.cpp
   src/library/autodj/dlgautodj.ui
@@ -3090,6 +3092,7 @@ if(BUILD_TESTING)
     src/test/autodjprocessor_test.cpp
     src/test/autodjtransition_test.cpp
     src/test/autodjtransitiondao_test.cpp
+    src/test/autodjtransitionediting_test.cpp
     src/test/autodjtransitioneditormodel_test.cpp
     src/test/autodjtransitionfile_test.cpp
     src/test/autodjtransitionimporter_test.cpp

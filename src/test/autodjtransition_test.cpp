@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include "library/autodj/track/trackattributes.h"
 #include "track/track.h"
 
 namespace {
@@ -84,17 +85,28 @@ TEST(AutoDJTransitionTest, FitsTracks) {
     const TrackPointer pFromTrack = newTrack(mixxx::audio::SampleRate(96000), 100);
     const AutoDJTransition transition = makeTransition(60 * 96000, 80 * 96000, 30 * 48000);
     const auto fitsToTrackOf = [&](double durationSeconds) {
-        return transition.fitsTracks(
-                pFromTrack, newTrack(mixxx::audio::SampleRate(48000), durationSeconds));
+        return transition.fitsTracks(TrackAttributes(pFromTrack),
+                TrackAttributes(newTrack(mixxx::audio::SampleRate(48000), durationSeconds)));
     };
     EXPECT_TRUE(fitsToTrackOf(100));
     EXPECT_TRUE(fitsToTrackOf(51));
     EXPECT_FALSE(fitsToTrackOf(49));
 
     // The from track ends before the fade does.
-    EXPECT_FALSE(transition.fitsTracks(newTrack(mixxx::audio::SampleRate(96000), 79),
-            newTrack(mixxx::audio::SampleRate(48000), 100)));
-    // Not analyzed yet
-    EXPECT_FALSE(transition.fitsTracks(newTrack(mixxx::audio::SampleRate(), 100),
-            newTrack(mixxx::audio::SampleRate(48000), 100)));
+    const TrackAttributes toTrack(newTrack(mixxx::audio::SampleRate(48000), 100));
+    EXPECT_FALSE(transition.fitsTracks(
+            TrackAttributes(newTrack(mixxx::audio::SampleRate(96000), 79)), toTrack));
+    // The sample rate is unknown.
+    EXPECT_FALSE(transition.fitsTracks(
+            TrackAttributes(newTrack(mixxx::audio::SampleRate(), 100)), toTrack));
+}
+
+TEST(AutoDJTransitionTest, Seconds) {
+    const TrackPointer pFromTrack = newTrack(mixxx::audio::SampleRate(96000), 100);
+    const TrackPointer pToTrack = newTrack(mixxx::audio::SampleRate(48000), 100);
+    const AutoDJTransition::Seconds seconds{60, 80.5, 30};
+    const AutoDJTransition transition =
+            AutoDJTransition::fromSeconds(pFromTrack, pToTrack, seconds);
+    EXPECT_EQ(makeTransition(60 * 96000, 80.5 * 96000, 30 * 48000), transition);
+    EXPECT_EQ(seconds, transition.toSeconds(pFromTrack, pToTrack));
 }
