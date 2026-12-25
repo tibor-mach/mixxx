@@ -89,9 +89,14 @@ DlgAutoDJ::DlgAutoDJ(WLibrary* parent,
     // The view doesn't take ownership of its delegates.
     QAbstractItemDelegate* pDefaultDelegate =
             m_pTrackTableView->itemDelegateForColumn(positionColumn);
-    m_pTrackTableView->setItemDelegateForColumn(positionColumn,
-            new AutoDJPositionDelegate(m_pTrackTableView, m_pAutoDJProcessor));
+    auto* pPositionDelegate = new AutoDJPositionDelegate(m_pTrackTableView, m_pAutoDJProcessor);
+    m_pTrackTableView->setItemDelegateForColumn(positionColumn, pPositionDelegate);
     delete pDefaultDelegate;
+    // The skin sets the color after this view has been created.
+    connect(this,
+            &DlgAutoDJ::customTransitionColorChanged,
+            pPositionDelegate,
+            &AutoDJPositionDelegate::setCustomTransitionColor);
 
     // Do not set this because it disables auto-scrolling
     //m_pTrackTableView->setDragDropMode(QAbstractItemView::InternalMove);

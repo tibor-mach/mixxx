@@ -653,6 +653,12 @@ QPushButton#pushButtonRecording:checked:hover {
 }
 
 
+/* Custom transition symbol in the AutoDJ queue,
+   lighter than the active buttons to be visible on dark rows */
+#DlgAutoDJ {
+  qproperty-customTransitionColor: #0080BE;
+}
+
 /* AutoDJ button icons */
 QPushButton#pushButtonAutoDJ {
   image: url(skin:/../Deere/icon/ic_autodj_enable.svg) no-repeat center center;

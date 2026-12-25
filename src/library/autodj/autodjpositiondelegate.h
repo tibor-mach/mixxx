@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QColor>
 #include <QHash>
 
 #include "library/tabledelegates/defaultdelegate.h"
@@ -13,6 +14,8 @@ class AutoDJPositionDelegate : public DefaultDelegate {
   public:
     AutoDJPositionDelegate(QTableView* pTableView, const AutoDJProcessor* pAutoDJProcessor);
     ~AutoDJPositionDelegate() override = default;
+
+    void setCustomTransitionColor(const QColor& color);
 
     bool helpEvent(QHelpEvent* pEvent,
             QAbstractItemView* pView,
@@ -30,6 +33,7 @@ class AutoDJPositionDelegate : public DefaultDelegate {
 
     const AutoDJProcessor* const m_pAutoDJProcessor;
     QTableView* const m_pTableView;
+    QColor m_customTransitionColor;
     // The rows painted since the last change, to not query the database
     // while scrolling.
     mutable QHash<int, bool> m_customTransitionByRow;

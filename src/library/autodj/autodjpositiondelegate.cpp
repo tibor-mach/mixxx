@@ -20,6 +20,11 @@ AutoDJPositionDelegate::AutoDJPositionDelegate(
             &AutoDJPositionDelegate::slotQueueChanged);
 }
 
+void AutoDJPositionDelegate::setCustomTransitionColor(const QColor& color) {
+    m_customTransitionColor = color;
+    m_pTableView->viewport()->update();
+}
+
 bool AutoDJPositionDelegate::helpEvent(QHelpEvent* pEvent,
         QAbstractItemView* pView,
         const QStyleOptionViewItem& option,
@@ -38,7 +43,7 @@ void AutoDJPositionDelegate::initStyleOption(
         QStyleOptionViewItem* pOption, const QModelIndex& index) const {
     DefaultDelegate::initStyleOption(pOption, index);
     if (hasCustomTransition(index.row())) {
-        setCustomTransitionIcon(pOption, true);
+        setCustomTransitionIcon(pOption, true, m_customTransitionColor);
     }
 }
 

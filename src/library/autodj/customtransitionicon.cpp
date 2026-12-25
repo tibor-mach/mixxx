@@ -14,7 +14,9 @@ const QPolygonF kToTrack({{28, 12}, {10, 12}, {16, 7}, {28, 7}});
 
 } // namespace
 
-void setCustomTransitionIcon(QStyleOptionViewItem* pOption, bool visible) {
+void setCustomTransitionIcon(QStyleOptionViewItem* pOption,
+        bool visible,
+        const QColor& color) {
     const QSize size =
             kSymbolSize.scaled(QSizeF(kSymbolSize.width(), pOption->fontMetrics.capHeight()),
                                Qt::KeepAspectRatio)
@@ -33,8 +35,11 @@ void setCustomTransitionIcon(QStyleOptionViewItem* pOption, bool visible) {
     painter.setRenderHint(QPainter::Antialiasing);
     painter.scale(pixmap.width() / kSymbolSize.width(), pixmap.height() / kSymbolSize.height());
     painter.setPen(Qt::NoPen);
-    const bool selected = pOption->state.testFlag(QStyle::State_Selected);
-    painter.setBrush(selected ? pOption->palette.highlightedText() : pOption->palette.text());
+    if (pOption->state.testFlag(QStyle::State_Selected)) {
+        painter.setBrush(pOption->palette.highlightedText());
+    } else {
+        painter.setBrush(color.isValid() ? QBrush(color) : pOption->palette.text());
+    }
     painter.drawPolygon(kFromTrack);
     painter.drawPolygon(kToTrack);
     painter.end();

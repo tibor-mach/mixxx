@@ -197,6 +197,11 @@ WSearchLineEdit:focus {
     color: #888;
     background-color: #444;
     }
+/* Custom transition symbol in the AutoDJ queue */
+#DlgAutoDJ {
+  qproperty-customTransitionColor: #52F904;
+}
+
   #LibraryFeatureControls QPushButton:checked {
     color: #000;
     background-color: #52F904;
