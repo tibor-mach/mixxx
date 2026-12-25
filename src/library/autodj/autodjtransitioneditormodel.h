@@ -78,6 +78,9 @@ class AutoDJTransitionEditorModel : public QAbstractListModel {
     /// stored transitions are listed.
     Q_INVOKABLE bool resetToAutomatic(int row);
 
+    /// Stores the transitions as one change.
+    bool importTransitions(const QList<AutoDJTransition>& transitions);
+
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
     const QUndoStack* undoStack() const {
@@ -86,7 +89,7 @@ class AutoDJTransitionEditorModel : public QAbstractListModel {
 
   signals:
     /// Undo or redo changed the transition of the given pair, which may not be
-    /// listed.
+    /// listed. Not emitted if several pairs changed at once.
     void transitionRestored(TrackPointer pFromTrack, TrackPointer pToTrack);
 
   private slots:
@@ -104,21 +107,25 @@ class AutoDJTransitionEditorModel : public QAbstractListModel {
         bool operator==(const Row&) const = default;
     };
 
+    struct Change {
+        AutoDJTransition::TrackIds trackIds;
+        // None means automatic
+        std::optional<AutoDJTransition> before;
+        std::optional<AutoDJTransition> after;
+    };
+
     QList<Row> currentRows() const;
     QList<Row> queueRows() const;
     QList<Row> savedRows() const;
     std::optional<AutoDJTransition> customTransition(const Row& row) const;
     std::optional<AutoDJTransition> effectiveTransition(const Row& row) const;
-    bool changeTransition(TrackId fromTrackId,
-            TrackId toTrackId,
+    bool changeTransition(const AutoDJTransition::TrackIds& trackIds,
             const std::optional<AutoDJTransition>& transition,
             int mergeId);
-    bool storeTransition(TrackId fromTrackId,
-            TrackId toTrackId,
-            const std::optional<AutoDJTransition>& transition);
-    bool restoreTransition(TrackId fromTrackId,
-            TrackId toTrackId,
-            const std::optional<AutoDJTransition>& transition);
+    bool storeTransitions(const QList<Change>& changes,
+            std::optional<AutoDJTransition> Change::* pTransition);
+    bool restoreTransitions(const QList<Change>& changes,
+            std::optional<AutoDJTransition> Change::* pTransition);
 
     AutoDJProcessor* m_pAutoDJProcessor;
     TrackCollectionManager* m_pTrackCollectionManager;

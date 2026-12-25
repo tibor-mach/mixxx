@@ -1476,6 +1476,8 @@ add_library(
   src/library/autodj/autodjprocessor.cpp
   src/library/autodj/autodjtransition.cpp
   src/library/autodj/autodjtransitioneditormodel.cpp
+  src/library/autodj/autodjtransitionfile.cpp
+  src/library/autodj/autodjtransitionimporter.cpp
   src/library/autodj/autodjtransitionpreview.cpp
   src/library/autodj/customtransitionicon.cpp
   src/library/autodj/dlgautodj.cpp
@@ -3087,6 +3089,8 @@ if(BUILD_TESTING)
     src/test/autodjprocessor_test.cpp
     src/test/autodjtransition_test.cpp
     src/test/autodjtransitiondao_test.cpp
+    src/test/autodjtransitionfile_test.cpp
+    src/test/autodjtransitionimporter_test.cpp
     src/test/autodjtransitionsnapping_test.cpp
     src/test/autodjtransitiontimelinegeometry_test.cpp
     src/test/basetrackcache_test.cpp

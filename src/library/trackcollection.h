@@ -54,6 +54,10 @@ class TrackCollection : public QObject,
         return m_crates;
     }
 
+    /// Returns the id of the track with the given location, which is invalid if
+    /// the library has none. The file does not need to be available.
+    TrackId getTrackIdByLocation(const QString& location) const;
+
     TrackDAO& getTrackDAO() {
         DEBUG_ASSERT_QOBJECT_THREAD_AFFINITY(this);
         return m_trackDao;
@@ -91,8 +95,8 @@ class TrackCollection : public QObject,
 
     bool updateAutoDjCrate(CrateId crateId, bool isAutoDjSource);
 
-    bool saveAutoDJTransition(const AutoDJTransition& transition);
-    bool deleteAutoDJTransition(TrackId fromTrackId, TrackId toTrackId);
+    bool saveAutoDJTransitions(const QList<AutoDJTransition>& transitions);
+    bool deleteAutoDJTransitions(const QList<AutoDJTransition::TrackIds>& trackIds);
 
   signals:
     // Forwarded signals from LibraryScanner
@@ -116,7 +120,7 @@ class TrackCollection : public QObject,
     void crateSummaryChanged(
             const QSet<CrateId>& crates);
 
-    void autoDJTransitionChanged(TrackId fromTrackId, TrackId toTrackId);
+    void autoDJTransitionsChanged(const QList<AutoDJTransition::TrackIds>& trackIds);
 
   private:
     friend class TrackCollectionManager;

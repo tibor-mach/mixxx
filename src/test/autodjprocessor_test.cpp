@@ -310,12 +310,12 @@ class AutoDJProcessorTest : public LibraryTest {
             double startSecond) {
         const double fromSampleRate = pFromTrack->getSampleRate();
         const double toSampleRate = pToTrack->getSampleRate();
-        EXPECT_TRUE(internalCollection()->saveAutoDJTransition(
-                AutoDJTransition{pFromTrack->getId(),
+        EXPECT_TRUE(internalCollection()->saveAutoDJTransitions(
+                {AutoDJTransition{pFromTrack->getId(),
                         pToTrack->getId(),
                         mixxx::audio::FramePos(fadeBeginSecond * fromSampleRate),
                         mixxx::audio::FramePos(fadeEndSecond * fromSampleRate),
-                        mixxx::audio::FramePos(startSecond * toSampleRate)}));
+                        mixxx::audio::FramePos(startSecond * toSampleRate)}}));
     }
 
     // Plays pFromTrack on deck 1, enables Auto DJ with pToTrack in the queue
@@ -2354,8 +2354,8 @@ TEST_F(AutoDJProcessorTest, CustomTransition_DeletedForLoadedPair) {
     EXPECT_DOUBLE_EQ(0.3, deck2.playposition.get());
 
     // The automatic transition applies again.
-    ASSERT_TRUE(internalCollection()->deleteAutoDJTransition(
-            pFromTrack->getId(), pToTrack->getId()));
+    ASSERT_TRUE(internalCollection()->deleteAutoDJTransitions(
+            {{pFromTrack->getId(), pToTrack->getId()}}));
     EXPECT_DOUBLE_EQ(0.0, deck2.playposition.get());
 
     deck1.playposition.set(0.6);
@@ -2422,8 +2422,8 @@ TEST_F(AutoDJProcessorTest, CustomTransition_SavedForQueuedPair) {
     saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
     EXPECT_DOUBLE_EQ(130.0, pProcessor->getQueueDuration().toDoubleSeconds());
 
-    ASSERT_TRUE(internalCollection()->deleteAutoDJTransition(
-            pFirstTrack->getId(), pSecondTrack->getId()));
+    ASSERT_TRUE(internalCollection()->deleteAutoDJTransitions(
+            {{pFirstTrack->getId(), pSecondTrack->getId()}}));
     EXPECT_DOUBLE_EQ(190.0, pProcessor->getQueueDuration().toDoubleSeconds());
 }
 
@@ -3171,6 +3171,41 @@ TEST_F(AutoDJTransitionEditorModelTest, UndoSkipsPurgedTracks) {
     expectTransitionAt(0, 50, 70, 10);
     EXPECT_FALSE(model.undoStack()->canUndo());
     EXPECT_EQ(1, model.undoStack()->count());
+}
+
+TEST_F(AutoDJTransitionEditorModelTest, UndoImport) {
+    TrackPointer pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pSecondTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFirstTrack && pSecondTrack);
+    saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
+    enableAutoDJAndLoadNextTrack(pFirstTrack, pSecondTrack);
+    pProcessor->getTableModel()->appendTrack(pFirstTrack->getId());
+    ASSERT_EQ(2, model.rowCount());
+    const auto newTransition = [](const TrackPointer& pFromTrack, const TrackPointer& pToTrack) {
+        return AutoDJTransition{pFromTrack->getId(),
+                pToTrack->getId(),
+                mixxx::audio::FramePos(50 * pFromTrack->getSampleRate()),
+                mixxx::audio::FramePos(70 * pFromTrack->getSampleRate()),
+                mixxx::audio::FramePos(20 * pToTrack->getSampleRate())};
+    };
+
+    ASSERT_TRUE(model.importTransitions({}));
+    EXPECT_FALSE(model.undoStack()->canUndo());
+
+    // One replaces a transition, which Auto DJ applies at once, the other is new.
+    ASSERT_TRUE(model.importTransitions({newTransition(pSecondTrack, pFirstTrack),
+            newTransition(pFirstTrack, pSecondTrack)}));
+    expectTransitionAt(0, 50, 70, 20);
+    expectTransitionAt(1, 50, 70, 20);
+    EXPECT_DOUBLE_EQ(0.2, deck2.playposition.get());
+
+    model.undo();
+    expectTransitionAt(0, 60, 80, 30);
+    EXPECT_FALSE(dataAt(1, AutoDJTransitionEditorModel::IsCustomRole).toBool());
+    EXPECT_FALSE(model.undoStack()->canUndo());
+    model.redo();
+    expectTransitionAt(0, 50, 70, 20);
+    expectTransitionAt(1, 50, 70, 20);
 }
 
 TEST_F(AutoDJTransitionEditorModelTest, TransitionModeChange) {

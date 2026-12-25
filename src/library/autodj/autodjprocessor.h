@@ -160,7 +160,7 @@ class AutoDJProcessor : public QObject {
     void playlistTracksChanged();
     void tracksChanged(const QSet<TrackId>& tracks);
     void multipleTracksChanged();
-    void autoDJTransitionChanged(TrackId fromTrackId, TrackId toTrackId);
+    void autoDJTransitionsChanged(const QList<AutoDJTransition::TrackIds>& trackIds);
 
     void controlEnableChangeRequest(double value);
     void controlFadeNow(double value);
@@ -222,7 +222,7 @@ class AutoDJProcessor : public QObject {
             TrackOrDeckAttributes* pToDeck,
             double fromDeckSecond);
     bool queueHasCustomTransition() const;
-    void applyCustomTransitionChange(TrackId fromTrackId, TrackId toTrackId);
+    void applyCustomTransitionChanges(const QList<AutoDJTransition::TrackIds>& trackIds);
     void updateTransitionRanges();
     DeckAttributes* getLeftDeck();
     DeckAttributes* getRightDeck();

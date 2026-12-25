@@ -24,28 +24,32 @@ class TrackCollectionTest : public LibraryTest {
 };
 
 TEST_F(TrackCollectionTest, AutoDJTransitionChanges) {
-    const TrackId fromTrackId = addTrack(kTrackLocationTest1);
-    const TrackId toTrackId = addTrack(kTrackLocationTest2);
-    const AutoDJTransition transition{fromTrackId,
-            toTrackId,
+    const TrackId trackId1 = addTrack(kTrackLocationTest1);
+    const TrackId trackId2 = addTrack(kTrackLocationTest2);
+    const AutoDJTransition transition{trackId1,
+            trackId2,
             mixxx::audio::FramePos(1000.0),
             mixxx::audio::FramePos(2000.0),
             mixxx::audio::FramePos(500.0)};
-    QSignalSpy changedSpy(internalCollection(), &TrackCollection::autoDJTransitionChanged);
+    const AutoDJTransition reverseTransition{trackId2,
+            trackId1,
+            mixxx::audio::FramePos(1500.0),
+            mixxx::audio::FramePos(2500.0),
+            mixxx::audio::FramePos(0.0)};
+    const AutoDJTransitionDAO& dao = internalCollection()->getAutoDJTransitionDAO();
+    const QList<AutoDJTransition::TrackIds> trackIds = {
+            transition.trackIds(), reverseTransition.trackIds()};
+    QSignalSpy changedSpy(internalCollection(), &TrackCollection::autoDJTransitionsChanged);
 
-    ASSERT_TRUE(internalCollection()->saveAutoDJTransition(transition));
-    EXPECT_EQ(transition,
-            internalCollection()->getAutoDJTransitionDAO().getTransition(
-                    fromTrackId, toTrackId));
+    // Several changes are signaled once.
+    ASSERT_TRUE(internalCollection()->saveAutoDJTransitions({transition, reverseTransition}));
+    EXPECT_EQ(transition, dao.getTransition(trackId1, trackId2));
+    EXPECT_EQ(reverseTransition, dao.getTransition(trackId2, trackId1));
     ASSERT_EQ(1, changedSpy.count());
-    EXPECT_EQ(fromTrackId, changedSpy.at(0).at(0).value<TrackId>());
-    EXPECT_EQ(toTrackId, changedSpy.at(0).at(1).value<TrackId>());
+    EXPECT_EQ(trackIds, changedSpy.at(0).at(0).value<QList<AutoDJTransition::TrackIds>>());
 
-    ASSERT_TRUE(internalCollection()->deleteAutoDJTransition(fromTrackId, toTrackId));
-    EXPECT_EQ(std::nullopt,
-            internalCollection()->getAutoDJTransitionDAO().getTransition(
-                    fromTrackId, toTrackId));
+    ASSERT_TRUE(internalCollection()->deleteAutoDJTransitions(trackIds));
+    EXPECT_TRUE(dao.getTransitions().isEmpty());
     ASSERT_EQ(2, changedSpy.count());
-    EXPECT_EQ(fromTrackId, changedSpy.at(1).at(0).value<TrackId>());
-    EXPECT_EQ(toTrackId, changedSpy.at(1).at(1).value<TrackId>());
+    EXPECT_EQ(trackIds, changedSpy.at(1).at(0).value<QList<AutoDJTransition::TrackIds>>());
 }

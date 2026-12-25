@@ -225,6 +225,12 @@ DirectoryDAO::RelocateResult TrackCollection::relocateDirectory(
     return result;
 }
 
+TrackId TrackCollection::getTrackIdByLocation(const QString& location) const {
+    DEBUG_ASSERT_QOBJECT_THREAD_AFFINITY(this);
+
+    return m_trackDao.getTrackIdByLocation(location);
+}
+
 QList<TrackId> TrackCollection::resolveTrackIds(
         const QList<QUrl>& urls,
         TrackDAO::ResolveTrackIdFlags flags) {
@@ -582,31 +588,53 @@ bool TrackCollection::updateAutoDjCrate(
     return updateCrate(crate);
 }
 
-bool TrackCollection::saveAutoDJTransition(
-        const AutoDJTransition& transition) {
+bool TrackCollection::saveAutoDJTransitions(
+        const QList<AutoDJTransition>& transitions) {
     DEBUG_ASSERT_QOBJECT_THREAD_AFFINITY(this);
 
-    VERIFY_OR_DEBUG_ASSERT(m_autoDJTransitionDao.saveTransition(transition)) {
+    // Transactional
+    SqlTransaction transaction(m_database);
+    VERIFY_OR_DEBUG_ASSERT(transaction) {
+        return false;
+    }
+    QList<AutoDJTransition::TrackIds> trackIds;
+    trackIds.reserve(transitions.size());
+    for (const auto& transition : transitions) {
+        VERIFY_OR_DEBUG_ASSERT(m_autoDJTransitionDao.saveTransition(transition)) {
+            return false;
+        }
+        trackIds.append(transition.trackIds());
+    }
+    VERIFY_OR_DEBUG_ASSERT(transaction.commit()) {
         return false;
     }
 
     // Emit signals
-    emit autoDJTransitionChanged(transition.fromTrackId, transition.toTrackId);
+    emit autoDJTransitionsChanged(trackIds);
 
     return true;
 }
 
-bool TrackCollection::deleteAutoDJTransition(
-        TrackId fromTrackId,
-        TrackId toTrackId) {
+bool TrackCollection::deleteAutoDJTransitions(
+        const QList<AutoDJTransition::TrackIds>& trackIds) {
     DEBUG_ASSERT_QOBJECT_THREAD_AFFINITY(this);
 
-    VERIFY_OR_DEBUG_ASSERT(m_autoDJTransitionDao.deleteTransition(fromTrackId, toTrackId)) {
+    // Transactional
+    SqlTransaction transaction(m_database);
+    VERIFY_OR_DEBUG_ASSERT(transaction) {
+        return false;
+    }
+    for (const auto& [fromTrackId, toTrackId] : trackIds) {
+        VERIFY_OR_DEBUG_ASSERT(m_autoDJTransitionDao.deleteTransition(fromTrackId, toTrackId)) {
+            return false;
+        }
+    }
+    VERIFY_OR_DEBUG_ASSERT(transaction.commit()) {
         return false;
     }
 
     // Emit signals
-    emit autoDJTransitionChanged(fromTrackId, toTrackId);
+    emit autoDJTransitionsChanged(trackIds);
 
     return true;
 }

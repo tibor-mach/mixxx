@@ -1,14 +1,19 @@
 #pragma once
 
 #include <QDebug>
+#include <utility>
 
 #include "audio/frame.h"
+#include "track/track_decl.h"
 #include "track/trackid.h"
 
 /// A transition from one track to the next one. The fade begins and ends at
 /// the given positions in the from track, while the to track starts playing
 /// at its start position when the fade begins.
 struct AutoDJTransition {
+    /// The from track and the to track.
+    using TrackIds = std::pair<TrackId, TrackId>;
+
     /// Auto DJ ends the fade only while the to track is still playing.
     static constexpr double kMinimumPlaySecondsAfterFade = 0.2;
 
@@ -17,6 +22,10 @@ struct AutoDJTransition {
     mixxx::audio::FramePos fadeBeginPosition;
     mixxx::audio::FramePos fadeEndPosition;
     mixxx::audio::FramePos startPosition;
+
+    TrackIds trackIds() const {
+        return {fromTrackId, toTrackId};
+    }
 
     /// Returns true if the fade lies within the from track and the to track
     /// starts before its end, for tracks with the given end positions.
@@ -28,6 +37,10 @@ struct AutoDJTransition {
     static bool toTrackCoversFade(double toTrackStartSecond,
             double fadeSeconds,
             double toTrackDurationSeconds);
+
+    /// Returns true if Auto DJ can apply the transition to the given tracks,
+    /// i.e. if both of the above are true for them.
+    bool fitsTracks(const TrackPointer& pFromTrack, const TrackPointer& pToTrack) const;
 
     bool operator==(const AutoDJTransition&) const = default;
 };

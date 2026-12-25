@@ -1,5 +1,8 @@
 #include "library/autodj/autodjtransition.h"
 
+#include "library/autodj/track/trackattributes.h"
+#include "track/track.h"
+
 bool AutoDJTransition::isValid(mixxx::audio::FramePos fromTrackEndPosition,
         mixxx::audio::FramePos toTrackEndPosition) const {
     if (!fadeBeginPosition.isValid() || !fadeEndPosition.isValid() ||
@@ -19,6 +22,15 @@ bool AutoDJTransition::toTrackCoversFade(double toTrackStartSecond,
         double toTrackDurationSeconds) {
     return toTrackStartSecond + fadeSeconds + kMinimumPlaySecondsAfterFade <=
             toTrackDurationSeconds;
+}
+
+bool AutoDJTransition::fitsTracks(
+        const TrackPointer& pFromTrack, const TrackPointer& pToTrack) const {
+    const mixxx::audio::FramePos toTrackEndPosition = TrackAttributes(pToTrack).trackEndPosition();
+    return isValid(TrackAttributes(pFromTrack).trackEndPosition(), toTrackEndPosition) &&
+            toTrackCoversFade(startPosition.value() / pToTrack->getSampleRate(),
+                    (fadeEndPosition - fadeBeginPosition) / pFromTrack->getSampleRate(),
+                    toTrackEndPosition.value() / pToTrack->getSampleRate());
 }
 
 QDebug operator<<(QDebug debug, const AutoDJTransition& transition) {
