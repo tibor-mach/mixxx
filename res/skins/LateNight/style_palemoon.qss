@@ -1506,6 +1506,7 @@ WPushButton#VinylStatus[displayValue="3"], /* needle skip detected (pink bg) */
 #SkinSettingsToggle[displayValue="1"],
 QPushButton#pushButtonAutoDJ:checked,
 QPushButton#pushButtonRepeatPlaylist:checked,
+QPushButton#pushButtonCustomTransitions:checked,
 QPushButton#pushButtonAnalyze:checked,
 QPushButton#pushButtonRecording:checked {
   color: #000;
@@ -1595,6 +1596,7 @@ WEffectSelector:!editable,
   #LibraryFeatureControls QPushButton:pressed
   QPushButton#pushButtonAutoDJ:checked,
   QPushButton#pushButtonRepeatPlaylist:checked,
+  QPushButton#pushButtonCustomTransitions:checked,
   QPushButton#pushButtonAnalyze:checked,
   QPushButton#pushButtonRecording:checked,
   WEffectSelector:!editable:on,
@@ -1781,6 +1783,7 @@ WPushButton#StemMuteButton,
 #PassthroughButton[displayValue="1"],
 #BroadcastButton[displayValue="4"], /* warning */
 QPushButton#pushButtonAutoDJ:checked,
+QPushButton#pushButtonCustomTransitions:checked,
 QPushButton#pushButtonAnalyze:checked {
   background-color: #b24c12;
   }
@@ -2820,6 +2823,36 @@ WSearchLineEdit QToolButton:!focus {
     image: url(skins:LateNight/palemoon/buttons/btn__lib_clear_search_focus.svg);
   }
 
+/* Custom transition symbol in the AutoDJ queue */
+#DlgAutoDJ {
+  qproperty-customTransitionColor: #b24c12;
+}
+
+/* AutoDJ transitions dialog */
+#DlgAutoDJTransitions {
+  background-color: #151517;
+}
+#DlgAutoDJTransitions QListView,
+#DlgAutoDJTransitions QComboBox,
+#DlgAutoDJTransitions QDoubleSpinBox {
+  color: #a7998b;
+  background-color: #0f0f0f;
+  border: 1px solid #333;
+  selection-background-color: #2c454f;
+}
+#DlgAutoDJTransitions QListView:focus,
+#DlgAutoDJTransitions QComboBox:focus,
+#DlgAutoDJTransitions QDoubleSpinBox:focus {
+  border-color: #257b82;
+}
+#DlgAutoDJTransitions QDoubleSpinBox::up-button {
+  image: url(skins:LateNight/palemoon/buttons/btn__lib_spinbox_up.svg);
+}
+#DlgAutoDJTransitions QDoubleSpinBox::down-button,
+#DlgAutoDJTransitions QComboBox::down-arrow {
+  image: url(skins:LateNight/palemoon/buttons/btn__lib_spinbox_down.svg);
+}
+
 /* AutoDJ button icons */
 QPushButton#pushButtonAutoDJ:!checked {
   image: url(skins:LateNight/palemoon/buttons/btn__autodj_enable_off.svg) no-repeat center center;
@@ -2840,6 +2873,17 @@ QPushButton#pushButtonSkipNext:!enabled {
   }
   QPushButton#pushButtonSkipNext:enabled {
     image: url(skins:LateNight/palemoon/buttons/btn__autodj_skip.svg) no-repeat center center;
+  }
+
+QPushButton#pushButtonTransitions {
+  image: url(skins:LateNight/palemoon/buttons/btn__autodj_transitions.svg) no-repeat center center;
+}
+
+QPushButton#pushButtonCustomTransitions:!checked {
+  image: url(skins:LateNight/palemoon/buttons/btn__autodj_custom_transitions_off.svg) no-repeat center center;
+  }
+  QPushButton#pushButtonCustomTransitions:checked {
+    image: url(skins:LateNight/palemoon/buttons/btn__autodj_custom_transitions_on.svg) no-repeat center center;
   }
 
 QPushButton#pushButtonShuffle:enabled {

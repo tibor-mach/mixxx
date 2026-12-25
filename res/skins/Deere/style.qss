@@ -620,6 +620,7 @@ WLibrarySidebar::branch:open:!has-children:has-siblings:selected {
 
 QPushButton#pushButtonAutoDJ:checked,
 QPushButton#pushButtonRepeatPlaylist:checked,
+QPushButton#pushButtonCustomTransitions:checked,
 QPushButton#pushButtonAnalyze:checked,
 QPushButton#pushButtonRecording:checked {
   /* checkbuttons in active state */
@@ -631,6 +632,7 @@ QPushButton#pushButtonRecording:checked {
 
 QPushButton#pushButtonAutoDJ:checked:hover,
 QPushButton#pushButtonRepeatPlaylist:checked:hover,
+QPushButton#pushButtonCustomTransitions:checked:hover,
 QPushButton#pushButtonAnalyze:checked:hover,
 QPushButton#pushButtonRecording:checked:hover {
   /* checkbuttons hovered over in "active" state */
@@ -651,6 +653,58 @@ QPushButton#pushButtonRecording:checked:hover {
 }
 
 
+/* Custom transition symbol in the AutoDJ queue,
+   lighter than the active buttons to be visible on dark rows */
+#DlgAutoDJ {
+  qproperty-customTransitionColor: #0080BE;
+}
+
+/* AutoDJ transitions dialog */
+#DlgAutoDJTransitions {
+  background-color: #222;
+}
+#DlgAutoDJTransitions QListView,
+#DlgAutoDJTransitions QComboBox,
+#DlgAutoDJTransitions QDoubleSpinBox {
+  color: #d2d2d2;
+  background-color: #1F1F1F;
+  border: 1px solid #4B4B4B;
+  selection-color: #D6D6D6;
+  selection-background-color: #006596;
+  outline: none;
+}
+#DlgAutoDJTransitions QListView:focus,
+#DlgAutoDJTransitions QComboBox:focus,
+#DlgAutoDJTransitions QDoubleSpinBox:focus {
+  border-color: #FF6600;
+}
+#DlgAutoDJTransitions QComboBox,
+#DlgAutoDJTransitions QDoubleSpinBox {
+  min-height: 18px;
+  padding: 1px 4px;
+}
+#DlgAutoDJTransitions QDoubleSpinBox:!enabled {
+  color: #666;
+}
+#DlgAutoDJTransitions QComboBox::drop-down,
+#DlgAutoDJTransitions QDoubleSpinBox::up-button,
+#DlgAutoDJTransitions QDoubleSpinBox::down-button {
+  width: 18px;
+  border: 0px;
+  background-color: transparent;
+}
+#DlgAutoDJTransitions QDoubleSpinBox::up-arrow {
+  width: 9px;
+  height: 7px;
+  image: url(skin:/../Deere/icon/ic_chevron_up_selector.svg);
+}
+#DlgAutoDJTransitions QDoubleSpinBox::down-arrow,
+#DlgAutoDJTransitions QComboBox::down-arrow {
+  width: 9px;
+  height: 7px;
+  image: url(skin:/../Deere/icon/ic_chevron_down_selector.svg);
+}
+
 /* AutoDJ button icons */
 QPushButton#pushButtonAutoDJ {
   image: url(skin:/../Deere/icon/ic_autodj_enable.svg) no-repeat center center;
@@ -667,6 +721,12 @@ QPushButton#pushButtonSkipNext:!enabled {
   QPushButton#pushButtonSkipNext:enabled {
     image: url(skin:/../Deere/icon/ic_autodj_skip.svg) no-repeat center center;
   }
+QPushButton#pushButtonTransitions {
+  image: url(skin:/../Deere/icon/ic_autodj_transitions.svg) no-repeat center center;
+}
+QPushButton#pushButtonCustomTransitions {
+  image: url(skin:/../Deere/icon/ic_autodj_custom_transitions.svg) no-repeat center center;
+}
 QPushButton#pushButtonShuffle {
   image: url(skin:/../Deere/icon/ic_autodj_shuffle.svg) no-repeat center center;
 }

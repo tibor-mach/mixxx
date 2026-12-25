@@ -311,6 +311,29 @@ WTrackTableViewHeader::down-arrow {
   image: url(skin:/btn/btn_lib_radio_button_on_mustard.svg) center center;
 }
 
+/* Custom transition symbol in the AutoDJ queue */
+#DlgAutoDJ {
+  qproperty-customTransitionColor: #B79E00;
+}
+
+/* AutoDJ transitions dialog */
+#DlgAutoDJTransitions QListView,
+#DlgAutoDJTransitions QComboBox,
+#DlgAutoDJTransitions QDoubleSpinBox {
+  selection-color: #000;
+  selection-background-color: #666;
+}
+#DlgAutoDJTransitions QListView:focus,
+#DlgAutoDJTransitions QComboBox:focus,
+#DlgAutoDJTransitions QDoubleSpinBox:focus {
+  border-color: #78C70B;
+}
+#DlgAutoDJTransitions QComboBox::drop-down,
+#DlgAutoDJTransitions QDoubleSpinBox::up-button,
+#DlgAutoDJTransitions QDoubleSpinBox::down-button {
+  background-color: #5C5B5D;
+}
+
 WRateRange {
   color: #181319;
 }

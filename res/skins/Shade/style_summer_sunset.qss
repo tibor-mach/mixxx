@@ -207,6 +207,23 @@ WSearchLineEdit:focus {
   image: url(skin:/btn/btn_lib_radio_button_on_neongreen.svg) center center;
 }
 
+/* Custom transition symbol in the AutoDJ queue */
+#DlgAutoDJ {
+  qproperty-customTransitionColor: #52F904;
+}
+
+/* AutoDJ transitions dialog */
+#DlgAutoDJTransitions QListView:focus,
+#DlgAutoDJTransitions QComboBox:focus,
+#DlgAutoDJTransitions QDoubleSpinBox:focus {
+  border-color: #78C70B;
+}
+#DlgAutoDJTransitions QComboBox::drop-down,
+#DlgAutoDJTransitions QDoubleSpinBox::up-button,
+#DlgAutoDJTransitions QDoubleSpinBox::down-button {
+  background-color: #998A3C;
+}
+
 /* 'Enable AutoDJ' button	*/
 QPushButton#pushButtonAutoDJ:hover,
 QPushButton#pushButtonRecording:hover,

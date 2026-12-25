@@ -7,6 +7,7 @@
 #include <QSqlDatabase>
 
 #include "library/dao/analysisdao.h"
+#include "library/dao/autodjtransitiondao.h"
 #include "library/dao/cuedao.h"
 #include "library/dao/directorydao.h"
 #include "library/dao/libraryhashdao.h"
@@ -53,6 +54,10 @@ class TrackCollection : public QObject,
         return m_crates;
     }
 
+    /// Returns the id of the track with the given location, which is invalid if
+    /// the library has none. The file does not need to be available.
+    TrackId getTrackIdByLocation(const QString& location) const;
+
     TrackDAO& getTrackDAO() {
         DEBUG_ASSERT_QOBJECT_THREAD_AFFINITY(this);
         return m_trackDao;
@@ -68,6 +73,10 @@ class TrackCollection : public QObject,
     AnalysisDao& getAnalysisDAO() {
         DEBUG_ASSERT_QOBJECT_THREAD_AFFINITY(this);
         return m_analysisDao;
+    }
+    const AutoDJTransitionDAO& getAutoDJTransitionDAO() const {
+        DEBUG_ASSERT_QOBJECT_THREAD_AFFINITY(this);
+        return m_autoDJTransitionDao;
     }
 
     void connectTrackSource(QSharedPointer<BaseTrackCache> pTrackSource);
@@ -85,6 +94,9 @@ class TrackCollection : public QObject,
     bool removeCrateTracks(CrateId crateId, const QList<TrackId>& trackIds);
 
     bool updateAutoDjCrate(CrateId crateId, bool isAutoDjSource);
+
+    bool saveAutoDJTransitions(const QList<AutoDJTransition>& transitions);
+    bool deleteAutoDJTransitions(const QList<AutoDJTransition::TrackIds>& trackIds);
 
   signals:
     // Forwarded signals from LibraryScanner
@@ -107,6 +119,8 @@ class TrackCollection : public QObject,
             const QList<TrackId>& tracksRemoved);
     void crateSummaryChanged(
             const QSet<CrateId>& crates);
+
+    void autoDJTransitionsChanged(const QList<AutoDJTransition::TrackIds>& trackIds);
 
   private:
     friend class TrackCollectionManager;
@@ -177,6 +191,7 @@ class TrackCollection : public QObject,
     CueDAO m_cueDao;
     DirectoryDAO m_directoryDao;
     AnalysisDao m_analysisDao;
+    AutoDJTransitionDAO m_autoDJTransitionDao;
     LibraryHashDAO m_libraryHashDao;
     TrackDAO m_trackDao;
 
