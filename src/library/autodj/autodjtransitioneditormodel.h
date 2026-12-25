@@ -63,26 +63,25 @@ class AutoDJTransitionEditorModel : public QAbstractListModel {
     bool setData(const QModelIndex& index,
             const QVariant& value,
             int role = Qt::EditRole) override;
-    QHash<int, QByteArray> roleNames() const override;
 
-    Q_INVOKABLE void setSource(AutoDJTransitionEditorModel::Source source);
+    void setSource(Source source);
 
     /// Keeps the following edits unsaved until submit() saves or revert()
     /// discards them, e.g. while the user drags a position.
-    Q_INVOKABLE void deferSaving();
+    void deferSaving();
     bool submit() override;
     void revert() override;
 
     /// Deletes the custom transition of the given row, so that Auto DJ uses
     /// the automatic transition for its pair again. Removes the row if only
     /// stored transitions are listed.
-    Q_INVOKABLE bool resetToAutomatic(int row);
+    bool resetToAutomatic(int row);
 
     /// Stores the transitions as one change.
     bool importTransitions(const QList<AutoDJTransition>& transitions);
 
-    Q_INVOKABLE void undo();
-    Q_INVOKABLE void redo();
+    void undo();
+    void redo();
     const QUndoStack* undoStack() const {
         return &m_undoStack;
     }

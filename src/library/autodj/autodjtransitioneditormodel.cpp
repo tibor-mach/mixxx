@@ -19,19 +19,6 @@ namespace {
 
 using mixxx::autodjtransitionediting::Position;
 
-const QHash<int, QByteArray> kRoleNames = {
-        {AutoDJTransitionEditorModel::FromTrackRole, "fromTrack"},
-        {AutoDJTransitionEditorModel::ToTrackRole, "toTrack"},
-        {AutoDJTransitionEditorModel::FadeBeginSecondRole, "fadeBeginSecond"},
-        {AutoDJTransitionEditorModel::FadeEndSecondRole, "fadeEndSecond"},
-        {AutoDJTransitionEditorModel::FadeLengthSecondRole, "fadeLengthSecond"},
-        {AutoDJTransitionEditorModel::StartSecondRole, "startSecond"},
-        {AutoDJTransitionEditorModel::FadeBeginKeepingEndSecondRole, "fadeBeginKeepingEndSecond"},
-        {AutoDJTransitionEditorModel::IsCustomRole, "isCustom"},
-        {AutoDJTransitionEditorModel::IsIgnoredRole, "isIgnored"},
-        {AutoDJTransitionEditorModel::IsCurrentRole, "isCurrent"},
-};
-
 // Steps of a spin box that follow each other faster are undone together.
 constexpr std::chrono::milliseconds kMergeInterval(1000);
 constexpr int kNeverMerge = -1;
@@ -241,10 +228,6 @@ bool AutoDJTransitionEditorModel::setData(
         return true;
     }
     return changeTransition(edited.trackIds(), edited, role);
-}
-
-QHash<int, QByteArray> AutoDJTransitionEditorModel::roleNames() const {
-    return kRoleNames;
 }
 
 void AutoDJTransitionEditorModel::setSource(Source source) {
