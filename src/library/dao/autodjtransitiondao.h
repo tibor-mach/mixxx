@@ -13,6 +13,8 @@ class AutoDJTransitionDAO : public DAO {
     std::optional<AutoDJTransition> getTransition(
             TrackId fromTrackId,
             TrackId toTrackId) const;
+    /// Returns the transitions of all pairs, in no particular order.
+    QList<AutoDJTransition> getTransitions() const;
     /// Inserts the transition or replaces the one stored for the same pair.
     bool saveTransition(const AutoDJTransition& transition);
     bool deleteTransition(

@@ -11,31 +11,52 @@ const QString kFadeBeginPositionColumn = QStringLiteral("fade_begin_position");
 const QString kFadeEndPositionColumn = QStringLiteral("fade_end_position");
 const QString kStartPositionColumn = QStringLiteral("start_position");
 
+QString selectStatement() {
+    return QStringLiteral("SELECT %1,%2,%3,%4,%5 FROM %6")
+            .arg(kFromTrackIdColumn,
+                    kToTrackIdColumn,
+                    kFadeBeginPositionColumn,
+                    kFadeEndPositionColumn,
+                    kStartPositionColumn,
+                    kTable);
+}
+
+AutoDJTransition readTransition(const FwdSqlQuery& query) {
+    return AutoDJTransition{
+            TrackId(query.fieldValue(0)),
+            TrackId(query.fieldValue(1)),
+            mixxx::audio::FramePos::fromEngineSamplePos(query.fieldValue(2).toDouble()),
+            mixxx::audio::FramePos::fromEngineSamplePos(query.fieldValue(3).toDouble()),
+            mixxx::audio::FramePos::fromEngineSamplePos(query.fieldValue(4).toDouble())};
+}
+
 } // anonymous namespace
 
 std::optional<AutoDJTransition> AutoDJTransitionDAO::getTransition(
         TrackId fromTrackId,
         TrackId toTrackId) const {
-    const auto statement =
-            QStringLiteral("SELECT %1,%2,%3 FROM %4 WHERE %5=:fromTrackId AND %6=:toTrackId")
-                    .arg(kFadeBeginPositionColumn,
-                            kFadeEndPositionColumn,
-                            kStartPositionColumn,
-                            kTable,
-                            kFromTrackIdColumn,
-                            kToTrackIdColumn);
-    FwdSqlQuery query(m_database, statement);
+    const auto condition =
+            QStringLiteral(" WHERE %1=:fromTrackId AND %2=:toTrackId")
+                    .arg(kFromTrackIdColumn, kToTrackIdColumn);
+    FwdSqlQuery query(m_database, selectStatement() + condition);
     query.bindValue(QStringLiteral(":fromTrackId"), fromTrackId);
     query.bindValue(QStringLiteral(":toTrackId"), toTrackId);
     if (!query.execPrepared() || !query.next()) {
         return std::nullopt;
     }
-    return AutoDJTransition{
-            fromTrackId,
-            toTrackId,
-            mixxx::audio::FramePos::fromEngineSamplePos(query.fieldValue(0).toDouble()),
-            mixxx::audio::FramePos::fromEngineSamplePos(query.fieldValue(1).toDouble()),
-            mixxx::audio::FramePos::fromEngineSamplePos(query.fieldValue(2).toDouble())};
+    return readTransition(query);
+}
+
+QList<AutoDJTransition> AutoDJTransitionDAO::getTransitions() const {
+    QList<AutoDJTransition> transitions;
+    FwdSqlQuery query(m_database, selectStatement());
+    if (!query.execPrepared()) {
+        return transitions;
+    }
+    while (query.next()) {
+        transitions.append(readTransition(query));
+    }
+    return transitions;
 }
 
 bool AutoDJTransitionDAO::saveTransition(const AutoDJTransition& transition) {
