@@ -2,7 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include <QFile>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 
 #include "test/librarytest.h"
 #include "track/track.h"
@@ -22,6 +24,21 @@ class TrackCollectionTest : public LibraryTest {
         return pTrack ? pTrack->getId() : TrackId();
     }
 };
+
+TEST_F(TrackCollectionTest, GetTrackIdByLocation) {
+    const QTemporaryDir tempDir;
+    ASSERT_TRUE(tempDir.isValid());
+    const QString location = tempDir.filePath(QStringLiteral("track.mp3"));
+    ASSERT_TRUE(QFile::copy(getTestDir().filePath(kTrackLocationTest1), location));
+    EXPECT_FALSE(internalCollection()->getTrackIdByLocation(location).isValid());
+
+    const TrackId trackId = addTrack(location);
+    ASSERT_TRUE(trackId.isValid());
+    EXPECT_EQ(trackId, internalCollection()->getTrackIdByLocation(location));
+    // The library still knows the track if its file is unavailable.
+    ASSERT_TRUE(QFile::remove(location));
+    EXPECT_EQ(trackId, internalCollection()->getTrackIdByLocation(location));
+}
 
 TEST_F(TrackCollectionTest, AutoDJTransitionChanges) {
     const TrackId trackId1 = addTrack(kTrackLocationTest1);
