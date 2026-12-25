@@ -1476,6 +1476,7 @@ add_library(
   src/library/autodj/autodjprocessor.cpp
   src/library/autodj/autodjtransition.cpp
   src/library/autodj/autodjtransitioneditormodel.cpp
+  src/library/autodj/autodjtransitionpreview.cpp
   src/library/autodj/customtransitionicon.cpp
   src/library/autodj/dlgautodj.cpp
   src/library/autodj/dlgautodj.ui

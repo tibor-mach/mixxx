@@ -79,6 +79,9 @@ const mixxx::Logger kLogger("CoreServices");
 constexpr int kMicrophoneCount = 4;
 constexpr int kAuxiliaryCount = 4;
 constexpr int kSamplerCount = 4;
+// One for the library and two for previewing Auto DJ transitions. Decks can't
+// be added safely later, while the engine is running.
+constexpr int kPreviewDeckCount = 3;
 
 #define CLEAR_AND_CHECK_DELETED(x) clearHelper(x, #x);
 
@@ -543,7 +546,9 @@ void CoreServices::initialize() {
         m_pPlayerManager->addSampler();
     }
 
-    m_pPlayerManager->addPreviewDeck();
+    for (int i = 0; i < kPreviewDeckCount; ++i) {
+        m_pPlayerManager->addPreviewDeck();
+    }
 
     m_pEffectsManager->setup();
 
