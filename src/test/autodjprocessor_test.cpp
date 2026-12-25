@@ -1920,6 +1920,23 @@ TEST_F(AutoDJTrackPairTest, CustomTransition_StartTooLateForFade) {
     EXPECT_EQ(AutoDJProcessor::ADJ_IDLE, pProcessor->getState());
 }
 
+TEST_F(AutoDJTrackPairTest, CustomTransition_StartTooLateAtTempo) {
+    saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 70);
+    enableAutoDJAndLoadNextTrack(pFirstTrack, pSecondTrack);
+    EXPECT_DOUBLE_EQ(0.7, deck2.playposition.get());
+
+    // At twice the tempo, the remaining 30 s of the incoming track end during
+    // the 20 s fade. The automatic transition is used instead.
+    deck2.rateratio.set(2.0);
+    deck1.playposition.set(0.8);
+    EXPECT_EQ(AutoDJProcessor::ADJ_IDLE, pProcessor->getState());
+
+    deck2.rateratio.set(1.0);
+    EXPECT_CALL(*pProcessor, emitAutoDJStateChanged(AutoDJProcessor::ADJ_LEFT_FADING));
+    deck1.playposition.set(0.9);
+    EXPECT_EQ(AutoDJProcessor::ADJ_LEFT_FADING, pProcessor->getState());
+}
+
 TEST_F(AutoDJTrackPairTest, CustomTransition_CueingSeekTooLateForFade) {
     saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
 
@@ -2071,6 +2088,21 @@ TEST_F(AutoDJTrackPairTest, CustomTransition_SwitchedOffQueueDuration) {
 
     pProcessor->setCustomTransitionsEnabled(false);
     EXPECT_DOUBLE_EQ(190.0, pProcessor->getQueueDuration().toDoubleSeconds());
+}
+
+TEST_F(AutoDJTrackPairTest, CustomTransition_SwitchLoadedFromConfig) {
+    EXPECT_TRUE(pProcessor->customTransitionsEnabled());
+    pProcessor->setCustomTransitionsEnabled(false);
+
+    EXPECT_CALL(*pPlayerManager, getDeckBase(_)).Times(4);
+    // The new instance creates the same controls.
+    pProcessor.reset();
+    pProcessor.reset(new MockAutoDJProcessor(nullptr,
+            config(),
+            pPlayerManager.data(),
+            trackCollectionManager(),
+            m_iAutoDJPlaylistId));
+    EXPECT_FALSE(pProcessor->customTransitionsEnabled());
 }
 
 TEST_F(AutoDJTrackPairTest, CustomTransition_QueuedPairs) {

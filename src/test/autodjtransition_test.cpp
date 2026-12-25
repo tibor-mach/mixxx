@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include "track/track.h"
+
 namespace {
 
 using mixxx::audio::FramePos;
@@ -20,6 +22,15 @@ AutoDJTransition makeTransition(
 
 bool isValid(const AutoDJTransition& transition) {
     return transition.isValid(kFromTrackEndPosition, kToTrackEndPosition);
+}
+
+TrackPointer newTrack(mixxx::audio::SampleRate sampleRate, double durationSeconds) {
+    TrackPointer pTrack = Track::newTemporary();
+    pTrack->setAudioProperties(mixxx::audio::ChannelCount::stereo(),
+            sampleRate,
+            mixxx::audio::Bitrate(),
+            mixxx::Duration::fromSeconds(durationSeconds));
+    return pTrack;
 }
 
 } // namespace
@@ -54,4 +65,36 @@ TEST(AutoDJTransitionTest, InvalidPositions) {
 
     // The track length is unknown.
     EXPECT_FALSE(makeTransition(500, 800, 100).isValid(FramePos(), kToTrackEndPosition));
+}
+
+TEST(AutoDJTransitionTest, ToTrackCoversFade) {
+    EXPECT_TRUE(AutoDJTransition::toTrackCoversFade(30, 20, 100));
+    // It must keep playing for a moment after the fade.
+    EXPECT_TRUE(AutoDJTransition::toTrackCoversFade(79.5, 20, 100));
+    EXPECT_FALSE(AutoDJTransition::toTrackCoversFade(79.9, 20, 100));
+    EXPECT_FALSE(AutoDJTransition::toTrackCoversFade(90, 20, 100));
+    // Also after a cut.
+    EXPECT_TRUE(AutoDJTransition::toTrackCoversFade(99.5, 0, 100));
+    EXPECT_FALSE(AutoDJTransition::toTrackCoversFade(99.9, 0, 100));
+}
+
+TEST(AutoDJTransitionTest, FitsTracks) {
+    // The positions are frames, of which the from track has twice as many per
+    // second: the fade takes 20 s from 60 s, the to track starts at 30 s.
+    const TrackPointer pFromTrack = newTrack(mixxx::audio::SampleRate(96000), 100);
+    const AutoDJTransition transition = makeTransition(60 * 96000, 80 * 96000, 30 * 48000);
+    const auto fitsToTrackOf = [&](double durationSeconds) {
+        return transition.fitsTracks(
+                pFromTrack, newTrack(mixxx::audio::SampleRate(48000), durationSeconds));
+    };
+    EXPECT_TRUE(fitsToTrackOf(100));
+    EXPECT_TRUE(fitsToTrackOf(51));
+    EXPECT_FALSE(fitsToTrackOf(49));
+
+    // The from track ends before the fade does.
+    EXPECT_FALSE(transition.fitsTracks(newTrack(mixxx::audio::SampleRate(96000), 79),
+            newTrack(mixxx::audio::SampleRate(48000), 100)));
+    // Not analyzed yet
+    EXPECT_FALSE(transition.fitsTracks(newTrack(mixxx::audio::SampleRate(), 100),
+            newTrack(mixxx::audio::SampleRate(48000), 100)));
 }

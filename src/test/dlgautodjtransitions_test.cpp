@@ -6,6 +6,7 @@
 #include <QLineEdit>
 #include <QMouseEvent>
 #include <QTest>
+#include <QWheelEvent>
 #include <memory>
 
 #include "library/overviewcache.h"
@@ -135,6 +136,18 @@ void releaseTimeline(WAutoDJTransitionTimeline* pTimeline, const QPointF& point)
     QApplication::sendEvent(pTimeline, &releaseEvent);
 }
 
+void turnWheel(WAutoDJTransitionTimeline* pTimeline, const QPointF& point, const QPoint& steps) {
+    QWheelEvent event(point,
+            pTimeline->mapToGlobal(point),
+            QPoint(),
+            steps * QWheelEvent::DefaultDeltasPerStep,
+            Qt::NoButton,
+            Qt::NoModifier,
+            Qt::NoScrollPhase,
+            /*inverted*/ false);
+    QApplication::sendEvent(pTimeline, &event);
+}
+
 } // namespace
 
 // The timeline is 1301 pixels wide, so that the axis of the tracks below
@@ -215,6 +228,34 @@ TEST_F(DlgAutoDJTransitionsTest, SnapTimelineDragToBeats) {
             storedTransition(pFirstTrack, pSecondTrack)->startPosition.value() /
                     pSecondTrack->getSampleRate(),
             1e-9);
+}
+
+TEST_F(DlgAutoDJTransitionsTest, ZoomTimeline) {
+    saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
+    queueTracks({pFirstTrack, pSecondTrack});
+
+    openDialog();
+    WAutoDJTransitionTimeline* pTimeline = pDialog->transitionTimeline;
+    pTimeline->resize(1301, 120);
+
+    // The axis spans 0..130 s. Zooming in at 60 s magnifies it by 1.25, so
+    // that 12..116 s are visible, 12.5 pixels per second.
+    turnWheel(pTimeline, QPointF(600, 20), QPoint(0, 1));
+    dragTimeline(pTimeline, QPointF((80 - 12) * 12.5, 20), QPointF((90 - 12) * 12.5, 20));
+    releaseTimeline(pTimeline, QPointF((90 - 12) * 12.5, 20));
+    expectStoredTransition(pFirstTrack, pSecondTrack, 60, 90, 30);
+
+    // Scrolling moves it by an eighth of the width, here to the right end.
+    turnWheel(pTimeline, QPointF(600, 20), QPoint(-5, 0));
+    dragTimeline(pTimeline, QPointF((60 - 26) * 12.5, 20), QPointF((50 - 26) * 12.5, 20));
+    releaseTimeline(pTimeline, QPointF((50 - 26) * 12.5, 20));
+    expectStoredTransition(pFirstTrack, pSecondTrack, 50, 90, 20);
+
+    // A double-click shows the whole tracks again.
+    QTest::mouseDClick(pTimeline, Qt::LeftButton, Qt::NoModifier, QPoint(1200, 10));
+    dragTimeline(pTimeline, QPointF(500, 20), QPointF(550, 20));
+    releaseTimeline(pTimeline, QPointF(550, 20));
+    expectStoredTransition(pFirstTrack, pSecondTrack, 55, 90, 25);
 }
 
 TEST_F(DlgAutoDJTransitionsTest, SavedTransitions) {
