@@ -75,8 +75,32 @@ DlgAutoDJTransitions::DlgAutoDJTransitions(QWidget* pParent,
           m_headphonesEnabled(QStringLiteral("[Master]"), QStringLiteral("headEnabled")),
           m_followCurrentIndex(true) {
     setupUi(this);
-    transitionTimeline->setSignalColors(signalColors);
+    setupList();
+    setupForm();
+    setupTimeline(signalColors);
+    setupUndo();
+    setupPreview(pTrackCollectionManager->internalCollection());
 
+    const auto pTransfer = make_parented<AutoDJTransitionTransfer>(
+            this, m_pConfig, pTrackCollectionManager, m_pModel.get());
+    connect(pushButtonExport,
+            &QPushButton::clicked,
+            pTransfer.get(),
+            &AutoDJTransitionTransfer::slotExport);
+    connect(pushButtonImport,
+            &QPushButton::clicked,
+            pTransfer.get(),
+            &AutoDJTransitionTransfer::slotImport);
+
+    connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    // Enter commits a time field, it must not press a button.
+    buttonBox->button(QDialogButtonBox::Close)->setAutoDefault(false);
+
+    listViewTransitions->setCurrentIndex(m_pModel->index(0));
+    slotUpdateForm();
+}
+
+void DlgAutoDJTransitions::setupList() {
     // Qt moves the current index off removed rows, e.g. when the rows around
     // a fade are replaced. The form stays on the selected pair instead. This
     // must be connected before the selection model connects in setModel().
@@ -110,46 +134,48 @@ DlgAutoDJTransitions::DlgAutoDJTransitions(QWidget* pParent,
             &QComboBox::currentIndexChanged,
             this,
             &DlgAutoDJTransitions::slotSourceChanged);
+}
+
+void DlgAutoDJTransitions::setupForm() {
     connect(m_pAutoDJProcessor,
             &AutoDJProcessor::autoDJStateChanged,
             this,
             &DlgAutoDJTransitions::slotUpdateForm);
+    const auto connectPosition = [this](QDoubleSpinBox* pSpinBox, int role) {
+        connect(pSpinBox, &QDoubleSpinBox::valueChanged, this, [this, role](double second) {
+            setPosition(role, second);
+        });
+    };
+    connectPosition(spinBoxFadeBegin, AutoDJTransitionEditorModel::FadeBeginSecondRole);
+    connectPosition(spinBoxFadeLength, AutoDJTransitionEditorModel::FadeLengthSecondRole);
+    connectPosition(spinBoxStart, AutoDJTransitionEditorModel::StartSecondRole);
+    connect(pushButtonReset,
+            &QPushButton::clicked,
+            this,
+            &DlgAutoDJTransitions::slotResetToAutomatic);
+}
 
-    connect(spinBoxFadeBegin, &QDoubleSpinBox::valueChanged, this, [this](double second) {
-        setPosition(AutoDJTransitionEditorModel::FadeBeginSecondRole, second);
-    });
-    connect(spinBoxFadeLength, &QDoubleSpinBox::valueChanged, this, [this](double second) {
-        setPosition(AutoDJTransitionEditorModel::FadeLengthSecondRole, second);
-    });
-    connect(spinBoxStart, &QDoubleSpinBox::valueChanged, this, [this](double second) {
-        setPosition(AutoDJTransitionEditorModel::StartSecondRole, second);
-    });
+void DlgAutoDJTransitions::setupTimeline(const WaveformSignalColors& signalColors) {
+    transitionTimeline->setSignalColors(signalColors);
+    const auto connectPosition = [this](void (WAutoDJTransitionTimeline::*moved)(double),
+                                         int role) {
+        connect(transitionTimeline, moved, this, [this, role](double second) {
+            setPosition(role, second);
+        });
+    };
+    connectPosition(&WAutoDJTransitionTimeline::fadeMoved,
+            AutoDJTransitionEditorModel::FadeBeginSecondRole);
+    connectPosition(&WAutoDJTransitionTimeline::fadeBeginMoved,
+            AutoDJTransitionEditorModel::FadeBeginKeepingEndSecondRole);
+    connectPosition(&WAutoDJTransitionTimeline::fadeEndMoved,
+            AutoDJTransitionEditorModel::FadeEndSecondRole);
+    connectPosition(&WAutoDJTransitionTimeline::toTrackMoved,
+            AutoDJTransitionEditorModel::StartSecondRole);
     // A drag would save on every mouse move, so it saves once at the end.
     connect(transitionTimeline,
             &WAutoDJTransitionTimeline::dragStarted,
             m_pModel.get(),
             &AutoDJTransitionEditorModel::deferSaving);
-    connect(transitionTimeline, &WAutoDJTransitionTimeline::fadeMoved, this, [this](double second) {
-        setPosition(AutoDJTransitionEditorModel::FadeBeginSecondRole, second);
-    });
-    connect(transitionTimeline,
-            &WAutoDJTransitionTimeline::fadeBeginMoved,
-            this,
-            [this](double second) {
-                setPosition(AutoDJTransitionEditorModel::FadeBeginKeepingEndSecondRole, second);
-            });
-    connect(transitionTimeline,
-            &WAutoDJTransitionTimeline::fadeEndMoved,
-            this,
-            [this](double second) {
-                setPosition(AutoDJTransitionEditorModel::FadeEndSecondRole, second);
-            });
-    connect(transitionTimeline,
-            &WAutoDJTransitionTimeline::toTrackMoved,
-            this,
-            [this](double second) {
-                setPosition(AutoDJTransitionEditorModel::StartSecondRole, second);
-            });
     connect(transitionTimeline,
             &WAutoDJTransitionTimeline::dragFinished,
             m_pModel.get(),
@@ -158,10 +184,9 @@ DlgAutoDJTransitions::DlgAutoDJTransitions(QWidget* pParent,
             &WAutoDJTransitionTimeline::dragCanceled,
             m_pModel.get(),
             &AutoDJTransitionEditorModel::revert);
-    connect(pushButtonReset,
-            &QPushButton::clicked,
-            this,
-            &DlgAutoDJTransitions::slotResetToAutomatic);
+}
+
+void DlgAutoDJTransitions::setupUndo() {
     setupUndoButton(pushButtonUndo, QKeySequence::Undo);
     setupUndoButton(pushButtonRedo, QKeySequence::Redo);
     connect(pushButtonUndo, &QPushButton::clicked, this, &DlgAutoDJTransitions::slotUndo);
@@ -178,16 +203,9 @@ DlgAutoDJTransitions::DlgAutoDJTransitions(QWidget* pParent,
             &AutoDJTransitionEditorModel::transitionRestored,
             this,
             &DlgAutoDJTransitions::slotTransitionRestored);
-    const auto pTransfer = make_parented<AutoDJTransitionTransfer>(
-            this, m_pConfig, pTrackCollectionManager, m_pModel.get());
-    connect(pushButtonExport,
-            &QPushButton::clicked,
-            pTransfer.get(),
-            &AutoDJTransitionTransfer::slotExport);
-    connect(pushButtonImport,
-            &QPushButton::clicked,
-            pTransfer.get(),
-            &AutoDJTransitionTransfer::slotImport);
+}
+
+void DlgAutoDJTransitions::setupPreview(const TrackCollection* pTrackCollection) {
     connect(spinBoxPreviewBefore, &QDoubleSpinBox::valueChanged, this, [this](double seconds) {
         m_pPreview->setSecondsBeforeFade(seconds);
         m_pConfig->setValue(kSecondsBeforeFadeConfigKey, seconds);
@@ -222,17 +240,11 @@ DlgAutoDJTransitions::DlgAutoDJTransitions(QWidget* pParent,
             transitionTimeline,
             &WAutoDJTransitionTimeline::setPlayPosition);
     connect(this, &QDialog::finished, m_pPreview.get(), &AutoDJTransitionPreview::stop);
-    connect(pTrackCollectionManager->internalCollection(),
+    connect(pTrackCollection,
             &TrackCollection::tracksRemoved,
             m_pPreview.get(),
             &AutoDJTransitionPreview::stop);
     m_headphonesEnabled.connectValueChanged(this, &DlgAutoDJTransitions::slotUpdatePreviewButton);
-    connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    // Enter commits a time field, it must not press a button.
-    buttonBox->button(QDialogButtonBox::Close)->setAutoDefault(false);
-
-    listViewTransitions->setCurrentIndex(m_pModel->index(0));
-    slotUpdateForm();
 }
 
 void DlgAutoDJTransitions::slotSourceChanged() {

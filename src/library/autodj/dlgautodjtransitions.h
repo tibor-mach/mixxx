@@ -12,6 +12,7 @@ class AutoDJProcessor;
 class AutoDJTransitionEditorModel;
 class AutoDJTransitionPreview;
 class PlayerManagerInterface;
+class TrackCollection;
 class TrackCollectionManager;
 class WaveformSignalColors;
 
@@ -42,6 +43,11 @@ class DlgAutoDJTransitions : public QDialog, public Ui::DlgAutoDJTransitions {
     void slotUpdatePreviewButton();
 
   private:
+    void setupList();
+    void setupForm();
+    void setupTimeline(const WaveformSignalColors& signalColors);
+    void setupUndo();
+    void setupPreview(const TrackCollection* pTrackCollection);
     int findRow(const TrackPointer& pFromTrack, const TrackPointer& pToTrack) const;
     int selectedRow() const;
     void selectRowIfPairIsUnlisted(int row);
