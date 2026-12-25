@@ -5,6 +5,7 @@
 #include <QMessageBox>
 
 #include "controllers/keyboard/keyboardeventfilter.h"
+#include "library/autodj/autodjpositiondelegate.h"
 #include "library/autodj/dlgautodjtransitions.h"
 #include "library/library.h"
 #include "library/playlisttablemodel.h"
@@ -83,6 +84,19 @@ DlgAutoDJ::DlgAutoDJ(WLibrary* parent,
     // We do _NOT_ take ownership of this from AutoDJProcessor.
     m_pAutoDJTableModel = m_pAutoDJProcessor->getTableModel();
     m_pTrackTableView->loadTrackModel(m_pAutoDJTableModel);
+    const int positionColumn = m_pAutoDJTableModel->fieldIndex(
+            ColumnCache::COLUMN_PLAYLISTTRACKSTABLE_POSITION);
+    // The view doesn't take ownership of its delegates.
+    QAbstractItemDelegate* pDefaultDelegate =
+            m_pTrackTableView->itemDelegateForColumn(positionColumn);
+    auto* pPositionDelegate = new AutoDJPositionDelegate(m_pTrackTableView, m_pAutoDJProcessor);
+    m_pTrackTableView->setItemDelegateForColumn(positionColumn, pPositionDelegate);
+    delete pDefaultDelegate;
+    // The skin sets the color after this view has been created.
+    connect(this,
+            &DlgAutoDJ::customTransitionColorChanged,
+            pPositionDelegate,
+            &AutoDJPositionDelegate::setCustomTransitionColor);
 
     // Do not set this because it disables auto-scrolling
     //m_pTrackTableView->setDragDropMode(QAbstractItemView::InternalMove);
@@ -100,9 +114,10 @@ DlgAutoDJ::DlgAutoDJ(WLibrary* parent,
             &QPushButton::clicked,
             this,
             &DlgAutoDJ::slotShowTransitions);
-    // The skins have no icons for these buttons, so they always need their text.
-    pushButtonTransitions->setText(tr("Transitions"));
-    pushButtonCustomTransitions->setText(tr("Custom"));
+    if (m_bShowButtonText) {
+        pushButtonTransitions->setText(tr("Transitions"));
+        pushButtonCustomTransitions->setText(tr("Custom"));
+    }
     pushButtonCustomTransitions->setChecked(m_pAutoDJProcessor->customTransitionsEnabled());
     connect(pushButtonCustomTransitions,
             &QPushButton::clicked,

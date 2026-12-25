@@ -653,6 +653,12 @@ QPushButton#pushButtonRecording:checked:hover {
 }
 
 
+/* Custom transition symbol in the AutoDJ queue,
+   lighter than the active buttons to be visible on dark rows */
+#DlgAutoDJ {
+  qproperty-customTransitionColor: #0080BE;
+}
+
 /* AutoDJ button icons */
 QPushButton#pushButtonAutoDJ {
   image: url(skin:/../Deere/icon/ic_autodj_enable.svg) no-repeat center center;
@@ -669,6 +675,12 @@ QPushButton#pushButtonSkipNext:!enabled {
   QPushButton#pushButtonSkipNext:enabled {
     image: url(skin:/../Deere/icon/ic_autodj_skip.svg) no-repeat center center;
   }
+QPushButton#pushButtonTransitions {
+  image: url(skin:/../Deere/icon/ic_autodj_transitions.svg) no-repeat center center;
+}
+QPushButton#pushButtonCustomTransitions {
+  image: url(skin:/../Deere/icon/ic_autodj_custom_transitions.svg) no-repeat center center;
+}
 QPushButton#pushButtonShuffle {
   image: url(skin:/../Deere/icon/ic_autodj_shuffle.svg) no-repeat center center;
 }

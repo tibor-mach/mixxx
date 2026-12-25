@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QColor>
 #include <QPointer>
 #include <QString>
 #include <QWidget>
@@ -22,6 +23,13 @@ class KeyboardEventFilter;
 class DlgAutoDJ : public QWidget, public Ui::DlgAutoDJ, public LibraryView {
     Q_OBJECT
   public:
+    // The color of the custom transition symbol in the queue. Default: the
+    // color of the text
+    Q_PROPERTY(QColor customTransitionColor
+                    MEMBER m_customTransitionColor
+                            NOTIFY customTransitionColorChanged
+                                    DESIGNABLE true);
+
     DlgAutoDJ(WLibrary* parent,
             UserSettingsPointer pConfig,
             Library* pLibrary,
@@ -64,6 +72,7 @@ class DlgAutoDJ : public QWidget, public Ui::DlgAutoDJ, public LibraryView {
     void loadTrackToPlayer(TrackPointer tio, const QString& group, bool);
 #endif
     void trackSelected(TrackPointer pTrack);
+    void customTransitionColorChanged(const QColor& color);
 
   private slots:
     void slotShowTransitions();
@@ -84,6 +93,7 @@ class DlgAutoDJ : public QWidget, public Ui::DlgAutoDJ, public LibraryView {
 
     PlaylistTableModel* m_pAutoDJTableModel;
     QPointer<DlgAutoDJTransitions> m_pTransitionsDialog;
+    QColor m_customTransitionColor;
 
     QString m_enableBtnTooltip;
     QString m_disableBtnTooltip;

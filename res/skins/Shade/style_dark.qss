@@ -301,6 +301,11 @@ WTrackTableViewHeader::down-arrow {
     background-color: #3D3E3F;
     border: 1px solid #3D3E3F;
   }
+/* Custom transition symbol in the AutoDJ queue */
+#DlgAutoDJ {
+  qproperty-customTransitionColor: #B79E00;
+}
+
   #LibraryFeatureControls QPushButton:checked {
     color: #000;
     background-color: #B79E00;

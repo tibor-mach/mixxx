@@ -7,12 +7,14 @@
 #include <QScopedPointer>
 #include <QSignalSpy>
 #include <QString>
+#include <QTableView>
 #include <QTest>
 
 #include "control/controllinpotmeter.h"
 #include "control/controlpotmeter.h"
 #include "control/controlpushbutton.h"
 #include "engine/engine.h"
+#include "library/autodj/autodjpositiondelegate.h"
 #include "library/autodj/autodjtransitioneditormodel.h"
 #include "library/autodj/dlgautodjtransitions.h"
 #include "library/dao/trackschema.h"
@@ -2452,6 +2454,56 @@ TEST_F(AutoDJProcessorTest, CustomTransition_SwitchedOffQueueDuration) {
 
     pProcessor->setCustomTransitionsEnabled(false);
     EXPECT_DOUBLE_EQ(190.0, pProcessor->getQueueDuration().toDoubleSeconds());
+}
+
+TEST_F(AutoDJProcessorTest, CustomTransition_QueuedPairs) {
+    TrackPointer pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pSecondTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFirstTrack && pSecondTrack);
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(pFirstTrack->getId());
+    pAutoDJTableModel->appendTrack(pSecondTrack->getId());
+    pAutoDJTableModel->appendTrack(pFirstTrack->getId());
+    EXPECT_FALSE(pProcessor->hasCustomTransitionToNextTrack(0));
+
+    // Only the pair in this order has a transition, and the last track has no
+    // next one.
+    saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
+    EXPECT_TRUE(pProcessor->hasCustomTransitionToNextTrack(0));
+    EXPECT_FALSE(pProcessor->hasCustomTransitionToNextTrack(1));
+    EXPECT_FALSE(pProcessor->hasCustomTransitionToNextTrack(2));
+
+    pProcessor->setCustomTransitionsEnabled(false);
+    EXPECT_FALSE(pProcessor->hasCustomTransitionToNextTrack(0));
+}
+
+TEST_F(AutoDJProcessorTest, CustomTransition_MarkedInQueue) {
+    TrackPointer pFirstTrack = addTrackToCollectionWithDuration(kTrackLocationTest, 100);
+    TrackPointer pSecondTrack = addTrackToCollectionWithDuration(kOtherTrackLocationTest, 100);
+    ASSERT_TRUE(pFirstTrack && pSecondTrack);
+    PlaylistTableModel* pAutoDJTableModel = pProcessor->getTableModel();
+    pAutoDJTableModel->appendTrack(pFirstTrack->getId());
+    pAutoDJTableModel->appendTrack(pSecondTrack->getId());
+
+    QTableView view;
+    view.setModel(pAutoDJTableModel);
+    view.setItemDelegate(new AutoDJPositionDelegate(&view, pProcessor.data()));
+    const int positionColumn =
+            pAutoDJTableModel->fieldIndex(ColumnCache::COLUMN_PLAYLISTTRACKSTABLE_POSITION);
+    const auto grabCell = [&view, positionColumn](int row) {
+        return view.viewport()
+                ->grab(view.visualRect(view.model()->index(row, positionColumn)))
+                .toImage();
+    };
+    const QImage firstUnmarked = grabCell(0);
+    const QImage secondUnmarked = grabCell(1);
+
+    // The marks follow changes of the transitions and of the queue.
+    saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
+    EXPECT_NE(firstUnmarked, grabCell(0));
+    EXPECT_EQ(secondUnmarked, grabCell(1));
+    pAutoDJTableModel->moveTrack(pAutoDJTableModel->index(1, 0), pAutoDJTableModel->index(0, 0));
+    EXPECT_EQ(firstUnmarked, grabCell(0));
 }
 
 TEST_F(AutoDJProcessorTest, TransitionRanges) {

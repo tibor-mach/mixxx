@@ -1,11 +1,27 @@
 #include "library/autodj/dlgautodjtransitions.h"
 
+#include <QStyledItemDelegate>
+
 #include "library/autodj/autodjprocessor.h"
 #include "library/autodj/autodjtransitioneditormodel.h"
+#include "library/autodj/customtransitionicon.h"
 #include "moc_dlgautodjtransitions.cpp"
 #include "track/track.h"
 
 namespace {
+
+/// Marks the pairs with a custom transition.
+class TransitionDelegate : public QStyledItemDelegate {
+  public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+  protected:
+    void initStyleOption(QStyleOptionViewItem* pOption, const QModelIndex& index) const override {
+        QStyledItemDelegate::initStyleOption(pOption, index);
+        setCustomTransitionIcon(
+                pOption, index.data(AutoDJTransitionEditorModel::IsCustomRole).toBool());
+    }
+};
 
 void setTime(QDoubleSpinBox* pSpinBox, double second, double maximum) {
     const QSignalBlocker blocker(pSpinBox);
@@ -50,6 +66,7 @@ DlgAutoDJTransitions::DlgAutoDJTransitions(QWidget* pParent,
             this,
             &DlgAutoDJTransitions::slotUpdateForm);
     listViewTransitions->setModel(m_pModel.get());
+    listViewTransitions->setItemDelegate(new TransitionDelegate(listViewTransitions));
     connect(listViewTransitions->selectionModel(),
             &QItemSelectionModel::currentChanged,
             this,

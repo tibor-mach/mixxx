@@ -3111,6 +3111,11 @@ Library features and their buttons:
     margin: 1px 1px 4px 5px;
   }
 
+/* Custom transition symbol in the AutoDJ queue */
+#DlgAutoDJ {
+  qproperty-customTransitionColor: #ff7b00;
+}
+
 /* AutoDJ button icons */
 QPushButton#pushButtonAutoDJ:!checked {
   image: url(skin:/../Tango/buttons/btn_autodj_enable_off.svg) no-repeat center center;
@@ -3129,6 +3134,15 @@ QPushButton#pushButtonSkipNext:!enabled {
   }
   QPushButton#pushButtonSkipNext:enabled {
     image: url(skin:/../Tango/buttons/btn_autodj_skip.svg) no-repeat center center;
+  }
+QPushButton#pushButtonTransitions {
+  image: url(skin:/../Tango/buttons/btn_autodj_transitions.svg) no-repeat center center;
+}
+QPushButton#pushButtonCustomTransitions:!checked {
+  image: url(skin:/../Tango/buttons/btn_autodj_custom_transitions_off.svg) no-repeat center center;
+  }
+  QPushButton#pushButtonCustomTransitions:checked {
+    image: url(skin:/../Tango/buttons/btn_autodj_custom_transitions_on.svg) no-repeat center center;
   }
 QPushButton#pushButtonShuffle {
   image: url(skin:/../Tango/buttons/btn_autodj_shuffle.svg) no-repeat center center;

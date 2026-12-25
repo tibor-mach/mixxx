@@ -2162,6 +2162,11 @@ WSearchLineEdit QToolButton:!focus {
     image: url(skins:LateNight/classic/buttons/btn__lib_clear_search_focus.svg);
   }
 
+/* Custom transition symbol in the AutoDJ queue */
+#DlgAutoDJ {
+  qproperty-customTransitionColor: #d09300;
+}
+
 /* AutoDJ button icons */
 QPushButton#pushButtonAutoDJ:!checked {
   image: url(skins:LateNight/classic/buttons/btn__autodj_enable_off.svg) no-repeat center center;
@@ -2182,6 +2187,17 @@ QPushButton#pushButtonSkipNext:!enabled {
   }
   QPushButton#pushButtonSkipNext:enabled {
     image: url(skins:LateNight/classic/buttons/btn__autodj_skip.svg) no-repeat center center;
+  }
+
+QPushButton#pushButtonTransitions {
+  image: url(skins:LateNight/classic/buttons/btn__autodj_transitions.svg) no-repeat center center;
+}
+
+QPushButton#pushButtonCustomTransitions:!checked {
+  image: url(skins:LateNight/classic/buttons/btn__autodj_custom_transitions_off.svg) no-repeat center center;
+  }
+  QPushButton#pushButtonCustomTransitions:checked {
+    image: url(skins:LateNight/classic/buttons/btn__autodj_custom_transitions_on.svg) no-repeat center center;
   }
 
 QPushButton#pushButtonShuffle:enabled {
