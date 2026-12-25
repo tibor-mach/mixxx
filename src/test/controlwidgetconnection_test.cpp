@@ -40,8 +40,8 @@ class ControlWidgetConnectionTest : public ::testing::Test {
                         &widget,
                         control.getKey(),
                         nullptr,
-                        ControlParameterWidgetConnection::DIR_TO_WIDGET,
-                        ControlParameterWidgetConnection::EMIT_NEVER),
+                        ControlParameterWidgetConnection::DIR_FROM_AND_TO_WIDGET,
+                        ControlParameterWidgetConnection::EMIT_ON_PRESS_AND_RELEASE),
                 WBaseWidget::ConnectionSide::Left);
     }
 };
