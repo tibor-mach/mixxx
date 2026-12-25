@@ -446,6 +446,10 @@ TEST_F(AutoDJTransitionEditorModelTest, StartsInCenter) {
     EXPECT_FALSE(dataAt(0, AutoDJTransitionEditorModel::StartsInCenterRole).toBool());
     pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedStartCenterSkipSilence);
     EXPECT_TRUE(dataAt(0, AutoDJTransitionEditorModel::StartsInCenterRole).toBool());
+    // The mode also applies to custom transitions.
+    saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
+    EXPECT_TRUE(dataAt(0, AutoDJTransitionEditorModel::IsCustomRole).toBool());
+    EXPECT_TRUE(dataAt(0, AutoDJTransitionEditorModel::StartsInCenterRole).toBool());
 }
 
 TEST_F(AutoDJTransitionEditorModelTest, SavedTransitions) {

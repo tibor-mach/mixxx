@@ -425,6 +425,48 @@ TEST_F(DlgAutoDJTransitionsTest, Preview) {
     EXPECT_FALSE(previewDeck2.play.toBool());
 }
 
+TEST_F(DlgAutoDJTransitionsTest, PreviewCustomTransitionStartingInCenter) {
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedStartCenterSkipSilence);
+    saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
+    queueTracks({pFirstTrack, pSecondTrack});
+
+    openDialog();
+    pDialog->pushButtonPreview->click();
+    previewDeck2.fakeTrackLoadedEvent(pFirstTrack);
+    previewDeck3.fakeTrackLoadedEvent(pSecondTrack);
+    ASSERT_TRUE(previewDeck3.play.toBool());
+    previewDeck3.playposition.set(0.255);
+    EXPECT_NEAR(0.0, previewDeck3.pregain.get(), 1e-6);
+    // The incoming track starts at full volume, like Auto DJ does it.
+    previewDeck3.playposition.set(0.3);
+    EXPECT_NEAR(1.0, previewDeck2.pregain.get(), 1e-6);
+    EXPECT_NEAR(1.0, previewDeck3.pregain.get(), 1e-6);
+
+    // With another transition mode, the preview starts again and fades it in.
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedFullTrack);
+    EXPECT_FALSE(previewDeck3.play.toBool());
+    ASSERT_TRUE(QTest::qWaitFor([&] { return previewDeck3.play.toBool(); }));
+    previewDeck3.playposition.set(0.255);
+    previewDeck3.playposition.set(0.3);
+    EXPECT_NEAR(0.0, previewDeck3.pregain.get(), 1e-6);
+}
+
+TEST_F(DlgAutoDJTransitionsTest, StatusTellsEffectOfTransitionMode) {
+    saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
+    queueTracks({pFirstTrack, pSecondTrack});
+
+    openDialog();
+    const QString status = pDialog->labelStatus->text();
+    EXPECT_FALSE(status.isEmpty());
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedSkipSilence);
+    EXPECT_EQ(status, pDialog->labelStatus->text());
+
+    // Only this mode has an effect on custom transitions.
+    pProcessor->setTransitionMode(AutoDJProcessor::TransitionMode::FixedStartCenterSkipSilence);
+    EXPECT_NE(status, pDialog->labelStatus->text());
+    EXPECT_TRUE(pDialog->labelStatus->text().startsWith(status));
+}
+
 TEST_F(DlgAutoDJTransitionsTest, PreviewShortcut) {
     saveCustomTransition(pFirstTrack, pSecondTrack, 60, 80, 30);
     queueTracks({pFirstTrack, pSecondTrack});
