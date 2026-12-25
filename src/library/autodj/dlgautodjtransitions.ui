@@ -290,7 +290,7 @@
                 <bool>false</bool>
                </property>
                <property name="text">
-                <string>&amp;Undo</string>
+                <string>Undo</string>
                </property>
                <property name="autoDefault">
                 <bool>false</bool>
@@ -303,7 +303,7 @@
                 <bool>false</bool>
                </property>
                <property name="text">
-                <string>R&amp;edo</string>
+                <string>Redo</string>
                </property>
                <property name="autoDefault">
                 <bool>false</bool>
