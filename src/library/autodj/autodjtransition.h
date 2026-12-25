@@ -7,6 +7,8 @@
 #include "track/track_decl.h"
 #include "track/trackid.h"
 
+class TrackOrDeckAttributes;
+
 /// A transition from one track to the next one. The fade begins and ends at
 /// the given positions in the from track, while the to track starts playing
 /// at its start position when the fade begins.
@@ -53,9 +55,10 @@ struct AutoDJTransition {
             double fadeSeconds,
             double toTrackDurationSeconds);
 
-    /// Returns true if Auto DJ can apply the transition to the given tracks,
-    /// i.e. if both of the above are true for them.
-    bool fitsTracks(const TrackPointer& pFromTrack, const TrackPointer& pToTrack) const;
+    /// Returns true if Auto DJ can apply the transition to the given tracks or
+    /// decks, i.e. if both of the above are true for them.
+    bool fitsTracks(const TrackOrDeckAttributes& fromTrack,
+            const TrackOrDeckAttributes& toTrack) const;
 
     bool operator==(const AutoDJTransition&) const = default;
 };

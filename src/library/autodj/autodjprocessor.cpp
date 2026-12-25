@@ -1840,21 +1840,14 @@ std::optional<AutoDJTransition> AutoDJProcessor::getApplicableCustomTransition(
     if (!transition) {
         return std::nullopt;
     }
-    const double fadeBeginSecond =
-            framePositionToSeconds(transition->fadeBeginPosition, pFromDeck);
-    if (!transition->isValid(pFromDeck->trackEndPosition(), pToDeck->trackEndPosition()) ||
-            !AutoDJTransition::toTrackCoversFade(
-                    framePositionToSeconds(transition->startPosition, pToDeck),
-                    framePositionToSeconds(transition->fadeEndPosition, pFromDeck) -
-                            fadeBeginSecond,
-                    getEndSecond(pToDeck))) {
+    if (!transition->fitsTracks(*pFromDeck, *pToDeck)) {
         if (kLogger.debugEnabled()) {
             kLogger.debug() << "Ignoring custom transition that does not fit the tracks"
                             << *transition;
         }
         return std::nullopt;
     }
-    if (fromDeckSecond > fadeBeginSecond) {
+    if (fromDeckSecond > framePositionToSeconds(transition->fadeBeginPosition, pFromDeck)) {
         if (kLogger.debugEnabled()) {
             kLogger.debug() << "Ignoring custom transition behind the play position"
                             << fromDeckSecond << *transition;

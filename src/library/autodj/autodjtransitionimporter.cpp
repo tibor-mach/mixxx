@@ -5,6 +5,7 @@
 #include <cmath>
 #include <optional>
 
+#include "library/autodj/track/trackattributes.h"
 #include "library/trackcollection.h"
 #include "library/trackcollectionmanager.h"
 #include "track/track.h"
@@ -77,9 +78,7 @@ AutoDJTransitionImporter::Result AutoDJTransitionImporter::result() const {
                         .getTransition(imported.fromTrackId, imported.toTrackId);
         if (stored && isSameTransition(*stored, imported)) {
             result.unchangedCount++;
-        } else if (!pFromTrack->getSampleRate().isValid() ||
-                !pToTrack->getSampleRate().isValid() ||
-                !imported.fitsTracks(pFromTrack, pToTrack)) {
+        } else if (!imported.fitsTracks(TrackAttributes(pFromTrack), TrackAttributes(pToTrack))) {
             result.unfitCount++;
         } else if (stored) {
             result.changedTransitions.append(imported);

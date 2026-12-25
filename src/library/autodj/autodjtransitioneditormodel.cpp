@@ -458,9 +458,7 @@ QList<AutoDJTransitionEditorModel::Row> AutoDJTransitionEditorModel::savedRows()
 
 std::optional<AutoDJTransition> AutoDJTransitionEditorModel::customTransition(
         const Row& row) const {
-    if (!row.pFromTrack->getId().isValid() || !row.pToTrack->getId().isValid() ||
-            !row.pFromTrack->getSampleRate().isValid() ||
-            !row.pToTrack->getSampleRate().isValid()) {
+    if (!row.pFromTrack->getId().isValid() || !row.pToTrack->getId().isValid()) {
         return std::nullopt;
     }
     if (m_unsavedTransition && m_unsavedTransition->fromTrackId == row.pFromTrack->getId() &&
@@ -470,7 +468,9 @@ std::optional<AutoDJTransition> AutoDJTransitionEditorModel::customTransition(
     const std::optional<AutoDJTransition> transition =
             m_pTrackCollection->getAutoDJTransitionDAO().getTransition(
                     row.pFromTrack->getId(), row.pToTrack->getId());
-    if (!transition || !transition->fitsTracks(row.pFromTrack, row.pToTrack)) {
+    if (!transition ||
+            !transition->fitsTracks(TrackAttributes(row.pFromTrack),
+                    TrackAttributes(row.pToTrack))) {
         return std::nullopt;
     }
     return transition;
