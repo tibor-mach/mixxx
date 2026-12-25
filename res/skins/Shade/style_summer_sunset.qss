@@ -197,6 +197,16 @@ WSearchLineEdit:focus {
     color: #888;
     background-color: #444;
     }
+  #LibraryFeatureControls QPushButton:checked {
+    color: #000;
+    background-color: #52F904;
+    border: 1px solid #52F904;
+    }
+
+#LibraryFeatureControls QRadioButton::indicator:checked {
+  image: url(skin:/btn/btn_lib_radio_button_on_neongreen.svg) center center;
+}
+
 /* Custom transition symbol in the AutoDJ queue */
 #DlgAutoDJ {
   qproperty-customTransitionColor: #52F904;
@@ -212,16 +222,6 @@ WSearchLineEdit:focus {
 #DlgAutoDJTransitions QDoubleSpinBox::up-button,
 #DlgAutoDJTransitions QDoubleSpinBox::down-button {
   background-color: #998A3C;
-}
-
-  #LibraryFeatureControls QPushButton:checked {
-    color: #000;
-    background-color: #52F904;
-    border: 1px solid #52F904;
-    }
-
-#LibraryFeatureControls QRadioButton::indicator:checked {
-  image: url(skin:/btn/btn_lib_radio_button_on_neongreen.svg) center center;
 }
 
 /* 'Enable AutoDJ' button	*/
